@@ -30,7 +30,6 @@ logs/
 photos/
 
 # Secrets
-.secrets.baseline
 .env
 
 # Pytest
@@ -46,3 +45,6 @@ output_dir/
 
 # YOLO
 *.pt
+
+# Pipeline outputs
+results/

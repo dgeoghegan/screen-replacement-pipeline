@@ -1,0 +1,28 @@
+repos:
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: ['--baseline', '.secrets.baseline']
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ['--maxkb=1000']
+      - id: check-json
+
+  # Local hooks use the venv's pinned tools, so lint and CI run the same ruff.
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff
+        entry: .venv/bin/python -m ruff check --force-exclude
+        language: system
+        types: [python]
+      - id: dataset-checks
+        name: dataset is well formed
+        entry: .venv/bin/python -m pytest tests/test_dataset.py tests/test_dataset_checks.py -q
+        language: system
+        files: ^dataset/
+        pass_filenames: false
