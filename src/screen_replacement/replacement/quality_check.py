@@ -1,19 +1,19 @@
 # evaluator.py
 import json
 from pathlib import Path
-from gemini import ask_gemini_vision
-from mock_gemini import mock_confirm_tv, FIXTURE_EVALUATE_SUCCESS, FIXTURE_EVALUATE_FAILURE
-from logger import log_token_comment
+from screen_replacement.llm.gemini import ask_gemini_vision
+from screen_replacement.prompts import load_prompt
+from screen_replacement.llm.mock_gemini import mock_confirm_tv, FIXTURE_EVALUATE_SUCCESS, FIXTURE_EVALUATE_FAILURE
+from screen_replacement.logging import log_token_comment
 import cv2
 
-EVALUATE_PROMPT_PATH = "prompts/evaluate_result.txt"
 
 def evaluate_result(image_path: str, mock: bool = False, force_fail: bool = False) -> dict:
     img = cv2.imread(image_path)
     _, buf = cv2.imencode(".jpg", img)
     image_bytes = buf.tobytes()
 
-    prompt = Path(EVALUATE_PROMPT_PATH).read_text()
+    prompt = load_prompt("evaluate_result")
 
     if mock:
         fixture = FIXTURE_EVALUATE_FAILURE if force_fail else FIXTURE_EVALUATE_SUCCESS
@@ -31,7 +31,7 @@ def evaluate_result_from_image(img, image_path: str, run_id: str = "",mock: bool
     _, buf = cv2.imencode(".jpg", img)
     image_bytes = buf.tobytes()
 
-    prompt = Path(EVALUATE_PROMPT_PATH).read_text()
+    prompt = load_prompt("evaluate_result")
 
     if mock:
         fixture = FIXTURE_EVALUATE_FAILURE if force_fail else FIXTURE_EVALUATE_SUCCESS

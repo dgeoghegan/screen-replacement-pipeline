@@ -6,12 +6,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, UTC
 from pathlib import Path
 
-from ingestor import discover_images
-from gemini import GeminiError
-from detector import detect_tvs
-from processor import replace_screen, save_result, quad_to_bbox
-from evaluator import evaluate_result_from_image, iou
-from logger import RunStats, log_image_result
+from screen_replacement.ingestion import discover_images
+from screen_replacement.llm.gemini import GeminiError
+from screen_replacement.detection.detector import detect_tvs
+from screen_replacement.replacement.processor import replace_screen, save_result, quad_to_bbox
+from screen_replacement.replacement.quality_check import evaluate_result_from_image, iou
+from screen_replacement.logging import RunStats, log_image_result
 
 REPLACEMENT_PATH = "assets/replacement.jpg"
 GROUND_TRUTH_PATH = "<unsupported>"

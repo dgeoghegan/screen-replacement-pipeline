@@ -1,18 +1,15 @@
 # detector.py
 import json
 from pathlib import Path
-from gemini import ask_gemini_vision
-from logger import log_token_comment
+from screen_replacement.llm.gemini import ask_gemini_vision
+from screen_replacement.prompts import load_prompt
+from screen_replacement.logging import log_token_comment
 import cv2
-from processor import find_screen_quad, draw_quad_highlight, CV2_PRESETS
-from mock_gemini import mock_gemini_vision, mock_confirm_tv, FIXTURE_TV_SINGLE, FIXTURE_TV_QUAD, FIXTURE_CONFIRM_TV_YES, FIXTURE_CONFIRM_TV_NO, FIXTURE_CLASSIFY_STANDARD, MockGenerateContentResponse
+from screen_replacement.replacement.processor import find_screen_quad, draw_quad_highlight, CV2_PRESETS
+from screen_replacement.llm.mock_gemini import mock_gemini_vision, mock_confirm_tv, FIXTURE_TV_SINGLE, FIXTURE_TV_QUAD, FIXTURE_CONFIRM_TV_YES, FIXTURE_CONFIRM_TV_NO, FIXTURE_CLASSIFY_STANDARD, MockGenerateContentResponse
 from ultralytics import YOLO
 
 
-DETECT_PROMPT_PATH = "prompts/id_tv_1.txt"
-REFINE_PROMPT_PATH = "prompts/id_tv_2.txt"
-CONFIRM_PROMPT_PATH = "prompts/confirm_tv.txt"
-CLASSIFY_PROMPT_PATH = "prompts/classify_crop.txt"
 CONFIRM_THRESHOLD = 0.7
 BBOX_PADDING_PIX = 20
 MAX_RETRIES = 5
@@ -72,7 +69,7 @@ def _unproject_crop_quad(crop_quad: list, bbox: dict) -> list:
 
 
 def confirm_tv(highlighted_bytes: bytes, reasoning: str, image_path: str, run_id: str = "", mock: bool = False, tv_noconfirm: bool = False) -> dict:
-    template = Path(CONFIRM_PROMPT_PATH).read_text()
+    template = load_prompt("confirm_tv")
     prompt = template.replace("{REASONING}", reasoning)
 
     if mock:
@@ -98,13 +95,13 @@ def detect_tvs(image_path: str, run_id: str = "", mock: bool = False, fixture: M
     _, buf = cv2.imencode(".jpg", img)
     image_bytes = buf.tobytes()
 
-    refine_prompt = Path(REFINE_PROMPT_PATH).read_text()
+    refine_prompt = load_prompt("id_tv_2")
 
     confirmed = []
 
     # Pass 1: get bboxes via YOLO (or Gemini in mock mode)
     if mock:
-        prompt = Path(DETECT_PROMPT_PATH).read_text()
+        prompt = load_prompt("id_tv_1")
         raw, usage = mock_gemini_vision(prompt, image_bytes, fixture)
         result = json.loads(raw)
         detections = []
@@ -155,7 +152,7 @@ def detect_tvs(image_path: str, run_id: str = "", mock: bool = False, fixture: M
         # Gemini fallback if YOLO found nothing
         if not detections:
             print(f"  No TV detected by YOLO in {image_path}, trying Gemini bbox fallback...")
-            prompt = Path(DETECT_PROMPT_PATH).read_text()
+            prompt = load_prompt("id_tv_1")
             raw, usage = ask_gemini_vision(prompt, image_bytes)
             log_token_comment(f"detect_tv_fallback:{Path(image_path).name}", usage, run_id)
             try:
@@ -189,7 +186,7 @@ def detect_tvs(image_path: str, run_id: str = "", mock: bool = False, fixture: M
             print(f"  Crop saved: {success} -> {crop_path}")
 
             # Classify crop
-            classify_prompt = Path(CLASSIFY_PROMPT_PATH).read_text()
+            classify_prompt = load_prompt("classify_crop")
             if mock:
                 raw_classify, _ = mock_gemini_vision(classify_prompt, crop_bytes, FIXTURE_CLASSIFY_STANDARD)
             else:
