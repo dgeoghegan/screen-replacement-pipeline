@@ -1,6 +1,6 @@
 PYTHON ?= .venv/bin/python
 
-.PHONY: lint test label label-review
+.PHONY: lint test detect label label-review
 
 lint:
 	$(PYTHON) -m ruff check .
@@ -8,6 +8,11 @@ lint:
 # Lint, then check that the dataset is well formed.
 test: lint
 	$(PYTHON) -m pytest
+
+# Writes results/<run_id>/predictions.json. Needs yolov8l.pt and GEMINI_API_KEY unless ARGS has --mock.
+# Narrow with e.g. `make detect ARGS="--only aalo"`.
+detect:
+	$(PYTHON) -m screen_replacement.detection.detect --images dataset/images $(ARGS)
 
 # Interactive (needs a display); keep out of CI and out of any aggregate target.
 label:

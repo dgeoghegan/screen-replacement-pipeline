@@ -1,0 +1,125 @@
+"""Run the detector over a folder of images and write predictions.json, the input to scoring.
+
+Usage: python -m screen_replacement.detection.detect --images dataset/images [--only TEXT] [--mock]
+"""
+import argparse
+import hashlib
+import json
+import subprocess
+from datetime import UTC, datetime
+from pathlib import Path
+
+import cv2
+
+import screen_replacement.prompts as prompts_package
+from screen_replacement.geometry import order_quad
+from screen_replacement.ingestion import discover_images
+from screen_replacement.llm.gemini import GeminiError
+
+SCHEMA_VERSION = 1
+DETECTOR_NAME = "yolo+gemini"
+
+
+def predicted_quad(quad):
+    """Float corners ordered TL, TR, BR, BL, whatever order or type the detector produced."""
+    return [[round(float(x), 2), round(float(y), 2)] for x, y in order_quad(quad)]
+
+
+def predict_image(image_path, detect, run_id, mock=False):
+    """One image's prediction entry. Only GeminiError becomes an error status; other exceptions are bugs."""
+    img = cv2.imread(image_path)
+    if img is None:
+        return {"image_size": None, "status": "error", "detail": "cannot read image", "tvs": []}
+    height, width = img.shape[:2]
+    entry = {"image_size": [width, height], "status": "ok", "tvs": []}
+    try:
+        detections = detect(image_path, run_id=run_id, mock=mock)
+    except GeminiError as error:
+        return {**entry, "status": "error", "detail": str(error)}
+    entry["tvs"] = [
+        {"quad": predicted_quad(d["quad"]), "confidence": d.get("confirm_confidence", d.get("tv_confidence"))}
+        for d in detections if d.get("quad")
+    ]
+    return entry
+
+
+def build_predictions(image_paths, detect, run, run_id, mock=False):
+    images = {}
+    for index, path in enumerate(image_paths, 1):
+        name = Path(path).name
+        images[name] = predict_image(path, detect, run_id, mock)
+        outcome = images[name].get("detail") or f"{len(images[name]['tvs'])} TV(s)"
+        print(f"[{index}/{len(image_paths)}] {name}: {images[name]['status']}, {outcome}")
+    return {"schema_version": SCHEMA_VERSION, "run": run, "images": images}
+
+
+def hash_files(paths):
+    """One digest over the names and contents of the files, independent of argument order."""
+    digest = hashlib.sha256()
+    for path in sorted(map(Path, paths), key=lambda p: p.name):
+        digest.update(path.name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).hexdigest().encode() + b"\n")
+    return digest.hexdigest()
+
+
+def git_state():
+    """(commit, dirty) of the working tree. Dirty ignores untracked files, which would always flag scratch files."""
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                                capture_output=True, text=True, check=True).stdout
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None, False
+    return commit, bool(status.strip())
+
+
+def real_detector():
+    """The production detector with its settings and weights path. Imported lazily: it loads torch."""
+    from screen_replacement.detection import detector
+    from screen_replacement.llm import gemini
+    settings = {
+        "confirm_threshold": detector.CONFIRM_THRESHOLD,
+        "bbox_padding_pix": detector.BBOX_PADDING_PIX,
+        "max_retries": detector.MAX_RETRIES,
+        "yolo_confidence": detector.YOLO_CONFIDENCE,
+        "yolo_model": detector.YOLO_MODEL_PATH,
+        "gemini_model": gemini.GEMINI_MODEL,
+    }
+    return detector.detect_tvs, settings, Path(detector.YOLO_MODEL_PATH)
+
+
+def main(argv=None, detector=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--images", required=True, help="directory of images")
+    ap.add_argument("--out", type=Path, help="default: results/<run_id>/predictions.json")
+    ap.add_argument("--only", help="only images whose filename contains this text")
+    ap.add_argument("--mock", action="store_true", help="canned Gemini responses; checks wiring, not accuracy")
+    args = ap.parse_args(argv)
+
+    started = datetime.now(UTC)
+    run_id = started.strftime("%Y%m%dT%H%M%S")
+    paths = [p for p in discover_images(args.images) if not args.only or args.only in Path(p).name]
+    detect, settings, weights = real_detector() if detector is None else (detector, {}, None)
+    commit, dirty = git_state()
+    prompt_files = sorted(Path(prompts_package.__file__).parent.glob("*.txt"))
+    run = {
+        "run_id": run_id,
+        "started_at": started.isoformat(),
+        "git_commit": commit,
+        "git_dirty": dirty,
+        "detector": DETECTOR_NAME,
+        "detector_params": settings,
+        "mock": args.mock,
+        "prompts_sha": hash_files(prompt_files),
+        "weights_sha": hash_files([weights]) if weights and weights.exists() else None,
+        "images_sha": hash_files(paths),
+    }
+
+    doc = build_predictions(paths, detect, run, run_id, args.mock)
+    out = args.out or Path("results") / run_id / "predictions.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    print(f"wrote {out}")
+
+
+if __name__ == "__main__":
+    main()
