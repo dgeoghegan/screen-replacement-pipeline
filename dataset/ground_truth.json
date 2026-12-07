@@ -1,0 +1,926 @@
+{
+  "aalo-lens-Z30QQmCIppU-unsplash.jpg": {
+    "image_size": [
+      3001,
+      2000
+    ],
+    "labeled_at": "2026-12-07T16:33:01Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            2318.25,
+            930.75
+          ],
+          [
+            2507.0,
+            853.75
+          ],
+          [
+            2510.5,
+            1176.25
+          ],
+          [
+            2318.25,
+            1189.5
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "aalo-lens-yxO8YG082v8-unsplash.jpg": {
+    "image_size": [
+      3001,
+      2000
+    ],
+    "labeled_at": "2026-12-07T16:33:02Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            773.25,
+            740.0
+          ],
+          [
+            933.75,
+            825.5
+          ],
+          [
+            937.5,
+            1154.75
+          ],
+          [
+            777.0,
+            1163.25
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "aleksandr-lyaptsev-K11nB8d91XI-unsplash.jpg": {
+    "image_size": [
+      6249,
+      4163
+    ],
+    "labeled_at": "2026-12-07T15:14:48Z",
+    "tvs": []
+  },
+  "allen-boguslavsky-lofo6lTz4O0-unsplash.jpg": {
+    "image_size": [
+      4030,
+      3022
+    ],
+    "labeled_at": "2026-12-07T16:31:11Z",
+    "tvs": [
+      {
+        "occluded": true,
+        "quad": [
+          [
+            2379.83,
+            937.58
+          ],
+          [
+            2775.56,
+            868.9
+          ],
+          [
+            2770.22,
+            1255.3
+          ],
+          [
+            2381.5,
+            1259.3
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "antonio-araujo-ZyyobP6qcvY-unsplash.jpg": {
+    "image_size": [
+      5619,
+      3746
+    ],
+    "labeled_at": "2026-12-07T16:31:13Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            1919.64,
+            1154.68
+          ],
+          [
+            2547.67,
+            1174.75
+          ],
+          [
+            2545.69,
+            1521.88
+          ],
+          [
+            1929.71,
+            1508.83
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "bilal-mansuri-waQzOo3irNk-unsplash.jpg": {
+    "image_size": [
+      2000,
+      2500
+    ],
+    "labeled_at": "2026-12-07T16:31:15Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            584.5,
+            1032.38
+          ],
+          [
+            986.25,
+            932.94
+          ],
+          [
+            985.94,
+            1319.62
+          ],
+          [
+            584.5,
+            1349.44
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "bilal-mansuri-yJ78NE83YH8-unsplash.jpg": {
+    "image_size": [
+      2000,
+      2500
+    ],
+    "labeled_at": "2026-12-07T16:31:18Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            864.06,
+            855.25
+          ],
+          [
+            1351.56,
+            701.62
+          ],
+          [
+            1350.87,
+            1149.56
+          ],
+          [
+            863.75,
+            1194.06
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "blvck-paris-ckBxIZmpXJE-unsplash.jpg": {
+    "image_size": [
+      3024,
+      4032
+    ],
+    "labeled_at": "2026-12-07T16:31:19Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            1138.56,
+            1527.16
+          ],
+          [
+            1865.88,
+            1531.16
+          ],
+          [
+            1857.76,
+            1939.84
+          ],
+          [
+            1139.56,
+            1935.84
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "charlesdeluvio-E3NcHFZNPO4-unsplash.jpg": {
+    "image_size": [
+      3648,
+      5472
+    ],
+    "labeled_at": "2026-12-07T16:31:22Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            -497.34,
+            1653.44
+          ],
+          [
+            1386.24,
+            1781.82
+          ],
+          [
+            1411.76,
+            2862.86
+          ],
+          [
+            -491.82,
+            2942.2
+          ]
+        ],
+        "truncated": [
+          "left"
+        ]
+      }
+    ]
+  },
+  "franco-debartolo-RWGuQRbYPeg-unsplash.jpg": {
+    "image_size": [
+      4000,
+      6000
+    ],
+    "labeled_at": "2026-12-07T16:31:24Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            3241.0,
+            690.0
+          ],
+          [
+            5810.0,
+            660.0
+          ],
+          [
+            5857.5,
+            2336.5
+          ],
+          [
+            3230.0,
+            2284.5
+          ]
+        ],
+        "truncated": [
+          "right"
+        ]
+      }
+    ]
+  },
+  "gerda-kauks-KYM5QsbRsxk-unsplash.jpg": {
+    "image_size": [
+      5965,
+      3977
+    ],
+    "labeled_at": "2026-12-07T16:31:26Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            2388.71,
+            1652.97
+          ],
+          [
+            2747.06,
+            1596.78
+          ],
+          [
+            2746.61,
+            2031.78
+          ],
+          [
+            2386.25,
+            2011.41
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "huy-nguyen-fQgYAnWVFeo-unsplash.jpg": {
+    "image_size": [
+      6048,
+      4024
+    ],
+    "labeled_at": "2026-12-07T16:31:29Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            4609.54,
+            1869.64
+          ],
+          [
+            5402.13,
+            1827.47
+          ],
+          [
+            5405.68,
+            2240.8
+          ],
+          [
+            4606.54,
+            2212.62
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "huy-nguyen-mVLMZiILyxM-unsplash.jpg": {
+    "image_size": [
+      6048,
+      4024
+    ],
+    "labeled_at": "2026-12-07T16:31:30Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            3805.86,
+            1669.02
+          ],
+          [
+            4805.71,
+            1541.3
+          ],
+          [
+            4814.8,
+            2233.26
+          ],
+          [
+            3827.77,
+            2151.36
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "infinite-views-OPTtVaI8H2Q-unsplash.jpg": {
+    "image_size": [
+      4240,
+      2832
+    ],
+    "labeled_at": "2026-12-07T16:31:35Z",
+    "tvs": []
+  },
+  "iris-lavoie-lEmCoxbwULY-unsplash.jpg": {
+    "image_size": [
+      2268,
+      4032
+    ],
+    "labeled_at": "2026-12-07T16:31:40Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            249.04,
+            1108.36
+          ],
+          [
+            1002.48,
+            1218.76
+          ],
+          [
+            980.8,
+            1651.12
+          ],
+          [
+            236.36,
+            1618.32
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "julia-JggpIf_rt4E-unsplash.jpg": {
+    "image_size": [
+      3456,
+      5184
+    ],
+    "labeled_at": "2026-12-07T16:31:42Z",
+    "tvs": []
+  },
+  "kam-idris-_HqHX3LBN18-unsplash.jpg": {
+    "image_size": [
+      3400,
+      3000
+    ],
+    "labeled_at": "2026-12-07T16:31:45Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            3047.12,
+            873.88
+          ],
+          [
+            4021.25,
+            892.5
+          ],
+          [
+            4033.62,
+            1460.62
+          ],
+          [
+            3048.12,
+            1457.0
+          ]
+        ],
+        "truncated": [
+          "right"
+        ]
+      }
+    ]
+  },
+  "lotus-design-n-print-0sDzRgrN_pI-unsplash.jpg": {
+    "image_size": [
+      6960,
+      4640
+    ],
+    "labeled_at": "2026-12-07T16:31:48Z",
+    "tvs": [
+      {
+        "occluded": true,
+        "quad": [
+          [
+            5254.8,
+            2105.7
+          ],
+          [
+            6050.7,
+            2038.6
+          ],
+          [
+            6060.4,
+            2900.8
+          ],
+          [
+            5245.8,
+            2737.6
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "lotus-design-n-print-1vMz2_MclrM-unsplash.jpg": {
+    "image_size": [
+      6000,
+      4000
+    ],
+    "labeled_at": "2026-12-07T16:31:50Z",
+    "tvs": []
+  },
+  "lotus-design-n-print-WgkA3CSFrjc-unsplash.jpg": {
+    "image_size": [
+      6000,
+      4000
+    ],
+    "labeled_at": "2026-12-07T16:31:52Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            2617.0,
+            1502.0
+          ],
+          [
+            3334.0,
+            1505.5
+          ],
+          [
+            3326.5,
+            1914.0
+          ],
+          [
+            2620.5,
+            1910.5
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "lotus-design-n-print-iu4K1XPnNAY-unsplash.jpg": {
+    "image_size": [
+      6960,
+      4640
+    ],
+    "labeled_at": "2026-12-07T16:31:55Z",
+    "tvs": [
+      {
+        "occluded": true,
+        "quad": [
+          [
+            2996.2,
+            1581.5
+          ],
+          [
+            3869.2,
+            1589.9
+          ],
+          [
+            3869.2,
+            2078.4
+          ],
+          [
+            2993.5,
+            2074.7
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "lotus-design-n-print-t294_ZZP2pg-unsplash.jpg": {
+    "image_size": [
+      6960,
+      4640
+    ],
+    "labeled_at": "2026-12-07T16:31:59Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            3070.9,
+            1934.3
+          ],
+          [
+            3832.4,
+            2011.8
+          ],
+          [
+            3824.7,
+            2594.7
+          ],
+          [
+            3056.7,
+            2675.4
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "michiel-annaert-5lLLAxNpAys-unsplash.jpg": {
+    "image_size": [
+      6000,
+      4000
+    ],
+    "labeled_at": "2026-12-07T16:32:01Z",
+    "tvs": []
+  },
+  "onno-zGKRmwzplVc-unsplash.jpg": {
+    "image_size": [
+      3024,
+      3780
+    ],
+    "labeled_at": "2026-12-07T16:32:02Z",
+    "tvs": []
+  },
+  "point3d-commercial-imaging-ltd-Yeav_Xju_Rk-unsplash.jpg": {
+    "image_size": [
+      6720,
+      4480
+    ],
+    "labeled_at": "2026-12-07T16:32:05Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            689.0,
+            1632.4
+          ],
+          [
+            2428.0,
+            1806.4
+          ],
+          [
+            2417.8,
+            2640.8
+          ],
+          [
+            692.6,
+            2836.0
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "point3d-commercial-imaging-ltd-gVk_D7fXZro-unsplash.jpg": {
+    "image_size": [
+      6720,
+      4480
+    ],
+    "labeled_at": "2026-12-07T16:32:07Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            4366.6,
+            1566.2
+          ],
+          [
+            5428.4,
+            1263.8
+          ],
+          [
+            5474.4,
+            2113.4
+          ],
+          [
+            4397.4,
+            2154.6
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "point3d-commercial-imaging-ltd-xraBx4KUHe0-unsplash.jpg": {
+    "image_size": [
+      6721,
+      4481
+    ],
+    "labeled_at": "2026-12-07T16:32:10Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            877.99,
+            2315.91
+          ],
+          [
+            2098.77,
+            2298.71
+          ],
+          [
+            2088.36,
+            2839.19
+          ],
+          [
+            869.78,
+            2974.81
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "poojan-thanekar-WzJtk0z5BZA-unsplash.jpg": {
+    "image_size": [
+      3840,
+      2879
+    ],
+    "labeled_at": "2026-12-07T16:32:11Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            2025.31,
+            1008.99
+          ],
+          [
+            2864.71,
+            1043.19
+          ],
+          [
+            2863.52,
+            1612.26
+          ],
+          [
+            2024.51,
+            1634.46
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "prydumano-design-AL9YkVEHc3U-unsplash.jpg": {
+    "image_size": [
+      2000,
+      2500
+    ],
+    "labeled_at": "2026-12-07T16:32:13Z",
+    "tvs": [
+      {
+        "occluded": true,
+        "quad": [
+          [
+            600.31,
+            1045.81
+          ],
+          [
+            1387.37,
+            1020.69
+          ],
+          [
+            1387.75,
+            1673.56
+          ],
+          [
+            600.25,
+            1627.38
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "sabhyata-sahu-JomqrsR99pM-unsplash.jpg": {
+    "image_size": [
+      4096,
+      2304
+    ],
+    "labeled_at": "2026-12-07T16:32:14Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            456.34,
+            862.84
+          ],
+          [
+            668.99,
+            877.39
+          ],
+          [
+            691.93,
+            1315.09
+          ],
+          [
+            479.28,
+            1229.48
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "salman-saqib-2KmgQzqZY4Y-unsplash.jpg": {
+    "image_size": [
+      3840,
+      2160
+    ],
+    "labeled_at": "2026-12-07T16:32:15Z",
+    "tvs": [
+      {
+        "occluded": true,
+        "quad": [
+          [
+            713.97,
+            857.2
+          ],
+          [
+            1299.86,
+            910.46
+          ],
+          [
+            1299.51,
+            1205.34
+          ],
+          [
+            713.74,
+            1236.26
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "spacejoy-Kh4tedFdHz4-unsplash.jpg": {
+    "image_size": [
+      5688,
+      4166
+    ],
+    "labeled_at": "2026-12-07T16:32:17Z",
+    "tvs": [
+      {
+        "occluded": true,
+        "quad": [
+          [
+            -422.0,
+            465.81
+          ],
+          [
+            835.25,
+            1126.06
+          ],
+          [
+            819.19,
+            1989.06
+          ],
+          [
+            -461.06,
+            1942.38
+          ]
+        ],
+        "truncated": [
+          "left"
+        ]
+      }
+    ]
+  },
+  "sven-brandsma-SE4It9_ko-o-unsplash.jpg": {
+    "image_size": [
+      5067,
+      3846
+    ],
+    "labeled_at": "2026-12-07T16:32:18Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            314.33,
+            1741.47
+          ],
+          [
+            1305.86,
+            1781.54
+          ],
+          [
+            1300.65,
+            2287.62
+          ],
+          [
+            305.33,
+            2357.54
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  },
+  "zac-gudakov-SgL017lyKX8-unsplash.jpg": {
+    "image_size": [
+      6240,
+      4160
+    ],
+    "labeled_at": "2026-12-07T16:32:19Z",
+    "tvs": [
+      {
+        "occluded": false,
+        "quad": [
+          [
+            3703.4,
+            1478.2
+          ],
+          [
+            4334.8,
+            1375.8
+          ],
+          [
+            4336.8,
+            1767.4
+          ],
+          [
+            3704.0,
+            1817.8
+          ]
+        ],
+        "truncated": []
+      }
+    ]
+  }
+}
