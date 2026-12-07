@@ -1,6 +1,13 @@
 PYTHON ?= .venv/bin/python
 
-.PHONY: label label-review
+.PHONY: lint test label label-review
+
+lint:
+	$(PYTHON) -m ruff check .
+
+# Lint, then check that the dataset is well formed.
+test: lint
+	$(PYTHON) -m pytest
 
 # Interactive (needs a display); keep out of CI and out of any aggregate target.
 label:
