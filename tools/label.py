@@ -16,12 +16,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from screen_replacement.geometry import is_convex, order_quad, truncated_sides
+
 WIN = "label"
 MAX_MARGIN = 3.0
 DEFAULT_MARGIN = 0.25  # canvas margin per side, as a fraction of image size
 MAG_RADIUS, MAG_ZOOM = 24, 4
 HIT_PX = 12
-TRUNC_TOL = 2.0  # px past the border before a side counts as truncated
 MIN_AREA_FRAC = 1e-4
 ASPECT_RANGE = (1.2, 2.6)
 FALLBACK_FOCAL = 1.2
@@ -38,21 +39,6 @@ HELP = (
 )
 
 
-def order_quad(pts):
-    """TL, TR, BR, BL regardless of click order or in-plane rotation."""
-    p = np.asarray(pts, float)
-    c = p.mean(axis=0)
-    p = p[np.argsort(np.arctan2(p[:, 1] - c[1], p[:, 0] - c[0]))]
-    return np.roll(p, -int(np.argmin(p.sum(axis=1))), axis=0)
-
-
-def is_convex(q):
-    d = np.roll(q, -1, 0) - q
-    d2 = np.roll(d, -1, 0)
-    cross = d[:, 0] * d2[:, 1] - d[:, 1] * d2[:, 0]
-    return bool(np.all(cross > 0) or np.all(cross < 0))
-
-
 def validate(q, w, h):
     if not is_convex(q):
         return "quad is not convex"
@@ -62,19 +48,6 @@ def validate(q, w, h):
     if cv2.intersectConvexConvex(q.astype(np.float32), frame)[0] <= 0:
         return "quad is entirely outside the image"
     return None
-
-
-def truncated_sides(q, w, h):
-    sides = []
-    if q[:, 0].min() < -TRUNC_TOL:
-        sides.append("left")
-    if q[:, 0].max() > w + TRUNC_TOL:
-        sides.append("right")
-    if q[:, 1].min() < -TRUNC_TOL:
-        sides.append("top")
-    if q[:, 1].max() > h + TRUNC_TOL:
-        sides.append("bottom")
-    return sides
 
 
 def aspect_ratio(q, w, h):
