@@ -1,4 +1,4 @@
-"""Copy a finished run folder to a destination and refresh the destination's index.
+"""Copy a finished run folder to a destination and rebuild the destination's index and pages.
 
 Only local directories (plain paths or file:// URLs) for now. The destination is a string so other kinds, such as
 s3://, can be added behind the same function: the index only ever lists the destination and reads record.json.
@@ -9,7 +9,7 @@ import argparse
 import shutil
 from pathlib import Path
 
-from screen_replacement.reporting.index import write_index
+from screen_replacement.reporting.site import build_site
 
 
 def local_path(destination):
@@ -29,7 +29,7 @@ def publish(run_dir, destination):
     root = local_path(destination)
     published = root / run_dir.name
     shutil.copytree(run_dir, published, dirs_exist_ok=True)
-    write_index(root)
+    build_site(root)
     return published
 
 

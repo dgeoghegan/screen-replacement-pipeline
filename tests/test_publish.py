@@ -76,3 +76,9 @@ def test_main_publishes_a_run(tmp_path, capsys):
     run = make_run(tmp_path / "src")
     main(["--run-dir", str(run), "--to", str(tmp_path / "site")])
     assert (tmp_path / "site" / run.name / "record.json").exists() and run.name in capsys.readouterr().out
+
+
+def test_publish_also_builds_the_pages_at_the_destination(tmp_path):
+    run = make_run(tmp_path / "src")
+    publish(run, tmp_path / "site")
+    assert (tmp_path / "site" / "index.html").exists() and (tmp_path / "site" / run.name / "index.html").exists()

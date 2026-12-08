@@ -3,7 +3,7 @@ PYTHON ?= .venv/bin/python
 RESULTS ?= results
 export SCREEN_REPLACEMENT_RESULTS := $(RESULTS)
 
-.PHONY: setup lint test detect score record index publish eval run label label-review
+.PHONY: setup lint test detect score record index site serve publish eval run label label-review
 
 # Idempotent: creates .venv if missing, installs pinned requirements and this package, installs the git hooks.
 setup:
@@ -45,19 +45,28 @@ record:
 index:
 	$(PYTHON) -m screen_replacement.reporting.index --root $(RESULTS)
 
-# Copies a run folder to a destination (directory or file:// URL) and refreshes that destination's index:
+# Builds the HTML pages (runs page and a page per run, with the kept images) under $(RESULTS).
+site:
+	$(PYTHON) -m screen_replacement.reporting.site --root $(RESULTS)
+
+# Serves $(RESULTS) at http://localhost:$(PORT)/ (stop with Ctrl-C). Run `make site` first.
+PORT ?= 8000
+serve:
+	$(PYTHON) -m http.server $(PORT) --directory $(RESULTS)
+
+# Copies a run folder to a destination (directory or file:// URL) and rebuilds that destination's index and pages:
 # `make publish RUN=<folder> TO=/tmp/site`.
 publish:
 	$(PYTHON) -m screen_replacement.reporting.publish --run-dir $(RESULTS)/$(RUN) --to $(TO)
 
-# Detect, score, record and index one run. ARGS go to both detect and score, so use only options both accept,
-# such as --only.
+# Detect, score and record one run, then rebuild the index and pages. ARGS go to both detect and score, so use only
+# options both accept, such as --only.
 eval:
 	run=$(RESULTS)/$$(date -u +%Y%m%dT%H%M%S); \
 	$(PYTHON) -m screen_replacement.detection.detect --images dataset/images --out $$run/predictions.json $(ARGS) && \
 	$(PYTHON) -m screen_replacement.scoring.score --predictions $$run/predictions.json $(ARGS) && \
 	$(PYTHON) -m screen_replacement.reporting.record --run-dir $$run && \
-	$(PYTHON) -m screen_replacement.reporting.index --root $(RESULTS)
+	$(PYTHON) -m screen_replacement.reporting.site --root $(RESULTS)
 
 # Interactive (needs a display); keep out of CI and out of any aggregate target.
 label:

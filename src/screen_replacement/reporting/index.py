@@ -142,9 +142,9 @@ def build_index(root):
     }
 
 
-def write_index(root):
+def write_index(root, index=None):
     path = Path(root) / INDEX_NAME
-    path.write_text(json.dumps(build_index(root), indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps(index or build_index(root), indent=2, sort_keys=True) + "\n")
     return path
 
 
