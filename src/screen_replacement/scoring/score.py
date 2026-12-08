@@ -63,6 +63,9 @@ def image_problem(true_entry, predicted_entry):
 
 
 def score(ground_truth, predictions):
+    selected = predictions["run"].get("selected_images") if "run" in predictions else None
+    if selected is not None:  # a run on a subset is scored on that subset; older runs without the list on everything
+        ground_truth = {name: entry for name, entry in ground_truth.items() if name in set(selected)}
     predicted_images = predictions.get("images", {})
     headline = new_tally()
     categories = {name: new_tally() for name in CATEGORIES}

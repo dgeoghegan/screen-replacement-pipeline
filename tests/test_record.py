@@ -30,8 +30,8 @@ def token_row(kind, image="a.jpg", prompt=100, candidates=10, run_id="test"):
             "total_tokens": None if prompt is None else prompt + candidates}
 
 
-def make_record(gt, pred_images, rows=()):
-    predictions = predictions_doc(pred_images)
+def make_record(gt, pred_images, rows=(), selected=None):
+    predictions = predictions_doc(pred_images, selected)
     return build_record(predictions, score(gt, predictions), list(rows))
 
 
@@ -75,6 +75,13 @@ def test_headline_reports_no_tv_accuracy_errors_and_truncation():
 def test_record_includes_the_category_breakdown():
     record = make_record(one_tv(occluded=True), found())
     assert record["categories"]["occluded"]["tvs"] == 1
+
+
+def test_record_of_a_subset_run_covers_only_the_selected_images():
+    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV)),
+          "b.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV))}
+    record = make_record(gt, {"a.jpg": prediction_for_image(W, H, TV)}, selected=["a.jpg"])
+    assert list(record["per_image"]) == ["a.jpg"] and record["headline"]["errors"] == 0
 
 
 # ---- per image --------------------------------------------------------------

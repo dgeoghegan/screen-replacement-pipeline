@@ -261,3 +261,15 @@ def test_main_output_is_sorted_json_with_a_trailing_newline(tmp_path):
     text = out.read_text()
     assert text.endswith("\n")
     assert text == json.dumps(json.loads(text), indent=2, sort_keys=True) + "\n"
+
+
+def test_main_records_which_images_the_run_selected(tmp_path):
+    images = tmp_path / "images"
+    images.mkdir()
+    write_image(images / "alpha.jpg")
+    write_image(images / "beta.jpg")
+    everything, subset = tmp_path / "all.json", tmp_path / "subset.json"
+    main(["--images", str(images), "--out", str(everything)], detector=detector_returning())
+    main(["--images", str(images), "--out", str(subset), "--only", "alpha"], detector=detector_returning())
+    assert json.loads(everything.read_text())["run"]["selected_images"] == ["alpha.jpg", "beta.jpg"]
+    assert json.loads(subset.read_text())["run"]["selected_images"] == ["alpha.jpg"]

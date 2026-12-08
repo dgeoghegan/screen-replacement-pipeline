@@ -136,6 +136,7 @@ def main(argv=None, detector=None):
         "mock": args.mock,
         "prompts_sha": hash_files(prompt_files),
         "weights_sha": hash_files([weights]) if weights and weights.exists() else None,
+        "selected_images": [Path(p).name for p in paths],
         "images_sha": hash_files(paths),
         "environment": environment_info(),
     }

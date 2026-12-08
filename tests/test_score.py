@@ -298,3 +298,41 @@ def test_per_image_has_an_entry_for_a_no_tv_image_and_omits_errors_and_skipped_i
     per_image = run(gt, {"none.jpg": prediction_for_image(W, H), "err.jpg": prediction_for_image(W, H, status="error")})["per_image"]
     assert list(per_image) == ["none.jpg"]
     assert per_image["none.jpg"]["ious"] == []
+
+
+# ---- runs on a subset of the images ----------------------------------------
+
+def two_labeled():
+    return {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV)),
+            "b.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV))}
+
+
+def test_a_run_that_selected_a_subset_is_scored_only_on_that_subset():
+    predictions = predictions_doc({"a.jpg": prediction_for_image(W, H, TV)}, selected=["a.jpg"])
+    r = score(two_labeled(), predictions)
+    assert (r["tvs"], r["errors"]) == (1, [])
+
+
+def test_a_run_with_no_record_of_its_selection_is_scored_against_every_label():
+    r = score(two_labeled(), predictions_doc({"a.jpg": prediction_for_image(W, H, TV)}))
+    assert r["errors"] == ["b.jpg"]
+
+
+def test_a_selected_image_missing_from_the_predictions_is_still_an_error():
+    predictions = predictions_doc({"a.jpg": prediction_for_image(W, H, TV)}, selected=["a.jpg", "b.jpg"])
+    assert score(two_labeled(), predictions)["errors"] == ["b.jpg"]
+
+
+def test_the_ground_truth_hash_covers_only_the_selected_images():
+    pred_images = {"a.jpg": prediction_for_image(W, H, TV)}
+    subset = score(two_labeled(), predictions_doc(pred_images, selected=["a.jpg"]))
+    everything = score(two_labeled(), predictions_doc(pred_images, selected=["a.jpg", "b.jpg"]))
+    assert subset["gt_sha"] == ground_truth_sha({"a.jpg": two_labeled()["a.jpg"]})
+    assert subset["gt_sha"] != everything["gt_sha"]
+    assert everything["gt_sha"] == ground_truth_sha(two_labeled())
+
+
+def test_selected_images_without_a_label_are_listed_not_scored():
+    predictions = predictions_doc({"x.jpg": prediction_for_image(W, H, TV)}, selected=["x.jpg"])
+    r = score({}, predictions)
+    assert r["unlabeled_predictions"] == ["x.jpg"] and r["tvs"] == 0

@@ -25,9 +25,8 @@ def prediction_for_image(w, h, *quads, status="ok"):
     return entry
 
 
-def predictions_doc(images):
-    return {
-        "schema_version": 1,
-        "run": {"run_id": "test", "git_commit": "abc1234", "git_dirty": False, "detector": "fake"},
-        "images": images,
-    }
+def predictions_doc(images, selected=None):
+    run = {"run_id": "test", "git_commit": "abc1234", "git_dirty": False, "detector": "fake"}
+    if selected is not None:
+        run["selected_images"] = list(selected)
+    return {"schema_version": 1, "run": run, "images": images}
