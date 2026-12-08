@@ -1,6 +1,6 @@
 PYTHON ?= .venv/bin/python
 
-.PHONY: setup lint test detect score eval label label-review
+.PHONY: setup lint test detect score eval run label label-review
 
 # Idempotent: creates .venv if missing, installs pinned requirements and this package, installs the git hooks.
 setup:
@@ -20,6 +20,14 @@ test: lint
 # Narrow with e.g. `make detect ARGS="--only aalo"`.
 detect:
 	$(PYTHON) -m screen_replacement.detection.detect --images dataset/images $(ARGS)
+
+# The product path: detect each TV screen and replace it with assets/replacement.jpg.
+# Needs yolov8l.pt, GEMINI_API_KEY and assets/replacement.jpg. Defaults: `make run INPUT=dataset/images OUTPUT=results/replaced`.
+# Narrow with ARGS, e.g. `make run ARGS="--only aalo --mock"`.
+INPUT ?= dataset/images
+OUTPUT ?= results/replaced
+run:
+	$(PYTHON) -m screen_replacement.run --input_dir $(INPUT) --output_dir $(OUTPUT) $(ARGS)
 
 # Scores a predictions file against dataset/ground_truth.json:
 # `make score PREDICTIONS=results/<run_id>/predictions.json [ARGS="--only aalo"]`
