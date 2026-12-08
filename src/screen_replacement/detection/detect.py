@@ -7,6 +7,7 @@ import hashlib
 import importlib.metadata
 import json
 import platform
+import shutil
 import subprocess
 import time
 from datetime import UTC, datetime
@@ -18,6 +19,7 @@ import screen_replacement.prompts as prompts_package
 from screen_replacement.geometry import order_quad
 from screen_replacement.ingestion import discover_images
 from screen_replacement.llm.gemini import GeminiError
+from screen_replacement.replacement.processor import CROP_DIR
 from screen_replacement.settings import results_root
 
 SCHEMA_VERSION = 1
@@ -25,6 +27,9 @@ DETECTOR_NAME = "yolo+gemini"
 UNREADABLE = "cannot read image"
 RETRY_PASSES = 2
 RETRY_PAUSE_SECONDS = 30
+PREVIEW_MAX_WIDTH = 1600
+PREVIEW_JPEG_QUALITY = 85
+PREVIEW_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 TRACKED_PACKAGES = ("torch", "ultralytics", "opencv-python", "numpy", "google-genai")
 
 
@@ -57,14 +62,51 @@ def predict_image(image_path, detect, run_id, mock=False):
     return entry
 
 
-def build_predictions(image_paths, detect, run, run_id, mock=False, retry_passes=0, retry_pause=0, sleep=time.sleep):
+def write_preview(source, destination):
+    """Copy an image, scaled down to PREVIEW_MAX_WIDTH when it is wider (debug images are as big as the photo)."""
+    img = cv2.imread(str(source))
+    if img is None or img.shape[1] <= PREVIEW_MAX_WIDTH:
+        shutil.copy2(source, destination)
+        return
+    height, width = img.shape[:2]
+    size = (PREVIEW_MAX_WIDTH, round(height * PREVIEW_MAX_WIDTH / width))
+    cv2.imwrite(str(destination), cv2.resize(img, size, interpolation=cv2.INTER_AREA),
+                [cv2.IMWRITE_JPEG_QUALITY, PREVIEW_JPEG_QUALITY])
+
+
+def save_previews(stem, since, artifacts_dir, source_root=CROP_DIR):
+    """Keep this run's copy of the images the detector just wrote for `stem`.
+
+    The detector writes them to a folder shared by every run, which the next run overwrites. Only files written
+    since `since` are copied, so leftovers from earlier runs are not mistaken for this one's. Returns their paths
+    relative to the run folder.
+    """
+    source = Path(source_root) / stem
+    if not source.is_dir():
+        return []
+    artifacts_dir = Path(artifacts_dir)
+    names = []
+    for path in sorted(source.iterdir()):
+        if path.suffix.lower() not in PREVIEW_EXTENSIONS or path.stat().st_mtime < since:
+            continue
+        (artifacts_dir / stem).mkdir(parents=True, exist_ok=True)
+        write_preview(path, artifacts_dir / stem / path.name)
+        names.append(f"{artifacts_dir.name}/{stem}/{path.name}")
+    return names
+
+
+def build_predictions(image_paths, detect, run, run_id, mock=False, retry_passes=0, retry_pause=0, sleep=time.sleep,
+                      artifacts_dir=None, crops_root=CROP_DIR):
     """Predict every image, then give the images that failed (Gemini errors) further passes after a pause."""
     images = {}
     total = len(image_paths)
     paths = {Path(p).name: p for p in image_paths}
 
     def predict(name, label):
+        since = time.time()
         images[name] = predict_image(paths[name], detect, run_id, mock)
+        if artifacts_dir is not None:
+            images[name]["artifacts"] = save_previews(Path(name).stem, since, artifacts_dir, crops_root)
         outcome = images[name].get("detail") or f"{len(images[name]['tvs'])} TV(s)"
         print(f"{label} {name}: {images[name]['status']}, {outcome}")
 
@@ -137,7 +179,7 @@ def real_detector():
     return detector.detect_tvs, settings, Path(detector.YOLO_MODEL_PATH)
 
 
-def main(argv=None, detector=None):
+def main(argv=None, detector=None, crops_root=CROP_DIR):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--images", required=True, help="directory of images")
     ap.add_argument("--out", type=Path, help="default: results/<run_id>/predictions.json")
@@ -170,11 +212,12 @@ def main(argv=None, detector=None):
         "environment": environment_info(),
     }
 
-    doc = build_predictions(paths, detect, run, run_id, args.mock, args.retry_passes, args.retry_pause)
+    out = args.out or results_root() / run_id / "predictions.json"
+    doc = build_predictions(paths, detect, run, run_id, args.mock, args.retry_passes, args.retry_pause,
+                            artifacts_dir=out.parent / "crops", crops_root=crops_root)
     finished = datetime.now(UTC)
     run["finished_at"] = finished.isoformat()
     run["runtime_seconds"] = round((finished - started).total_seconds(), 2)
-    out = args.out or results_root() / run_id / "predictions.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
     print(f"wrote {out}")
