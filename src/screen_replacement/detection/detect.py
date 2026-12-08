@@ -18,6 +18,7 @@ import screen_replacement.prompts as prompts_package
 from screen_replacement.geometry import order_quad
 from screen_replacement.ingestion import discover_images
 from screen_replacement.llm.gemini import GeminiError
+from screen_replacement.settings import results_root
 
 SCHEMA_VERSION = 1
 DETECTOR_NAME = "yolo+gemini"
@@ -173,7 +174,7 @@ def main(argv=None, detector=None):
     finished = datetime.now(UTC)
     run["finished_at"] = finished.isoformat()
     run["runtime_seconds"] = round((finished - started).total_seconds(), 2)
-    out = args.out or Path("results") / run_id / "predictions.json"
+    out = args.out or results_root() / run_id / "predictions.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
     print(f"wrote {out}")

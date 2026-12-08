@@ -361,3 +361,15 @@ def test_main_with_no_retry_passes_leaves_the_failure_in_place(tmp_path):
     out = tmp_path / "p.json"
     main(["--images", str(images), "--out", str(out), "--retry-passes", "0"], detector=flaky_detector({"a.jpg": 1}))
     assert json.loads(out.read_text())["images"]["a.jpg"]["status"] == "error"
+
+
+def test_main_without_out_writes_under_the_results_root_setting(tmp_path, monkeypatch):
+    from screen_replacement.settings import RESULTS_ENV
+
+    images = tmp_path / "images"
+    images.mkdir()
+    write_image(images / "a.jpg")
+    monkeypatch.setenv(RESULTS_ENV, str(tmp_path / "store"))
+    main(["--images", str(images)], detector=detector_returning())
+    (written,) = (tmp_path / "store").glob("*/predictions.json")
+    assert json.loads(written.read_text())["run"]["run_id"] == written.parent.name
