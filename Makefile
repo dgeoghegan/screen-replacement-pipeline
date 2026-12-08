@@ -1,6 +1,6 @@
 PYTHON ?= .venv/bin/python
 
-.PHONY: lint test detect label label-review
+.PHONY: lint test detect score eval label label-review
 
 lint:
 	$(PYTHON) -m ruff check .
@@ -13,6 +13,17 @@ test: lint
 # Narrow with e.g. `make detect ARGS="--only aalo"`.
 detect:
 	$(PYTHON) -m screen_replacement.detection.detect --images dataset/images $(ARGS)
+
+# Scores a predictions file against dataset/ground_truth.json:
+# `make score PREDICTIONS=results/<run_id>/predictions.json [ARGS="--only aalo"]`
+score:
+	$(PYTHON) -m screen_replacement.scoring.score --predictions $(PREDICTIONS) $(ARGS)
+
+# Detect, then score the result. ARGS go to both steps, so use only options both accept, such as --only.
+eval:
+	run=results/$$(date -u +%Y%m%dT%H%M%S); \
+	$(PYTHON) -m screen_replacement.detection.detect --images dataset/images --out $$run/predictions.json $(ARGS) && \
+	$(PYTHON) -m screen_replacement.scoring.score --predictions $$run/predictions.json $(ARGS)
 
 # Interactive (needs a display); keep out of CI and out of any aggregate target.
 label:
