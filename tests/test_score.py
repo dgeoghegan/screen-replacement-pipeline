@@ -252,3 +252,49 @@ def test_ground_truth_hash_does_not_depend_on_key_order():
     forward = {"a.jpg": ground_truth_for_image(W, H), "b.jpg": ground_truth_for_image(W, H)}
     backward = {"b.jpg": ground_truth_for_image(W, H), "a.jpg": ground_truth_for_image(W, H)}
     assert ground_truth_sha(forward) == ground_truth_sha(backward)
+
+
+# ---- misses and per-image results (the record is built from these) ---------
+
+def test_missed_counts_headline_tvs_with_no_matching_prediction():
+    other = rectangle(350, 250, 550, 350)
+    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(other))}
+    assert run(gt, {"a.jpg": prediction_for_image(W, H, TV)})["missed"] == 1
+
+
+def test_missed_is_zero_when_everything_is_matched():
+    assert run(labeled(TV), {"a.jpg": prediction_for_image(W, H, TV)})["missed"] == 0
+
+
+def test_unmatched_reflections_are_not_counted_as_missed():
+    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV, reflection=True))}
+    assert run(gt, {"a.jpg": prediction_for_image(W, H)})["missed"] == 0
+
+
+def test_per_image_lists_the_iou_of_each_tv_in_label_order():
+    other = rectangle(350, 250, 550, 350)
+    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(other))}
+    entry = run(gt, {"a.jpg": prediction_for_image(W, H, TV)})["per_image"]["a.jpg"]
+    assert entry["ious"] == [pytest.approx(1.0), 0.0]
+    assert (entry["missed"], entry["false_positives"]) == (1, 0)
+
+
+def test_per_image_counts_false_positives():
+    entry = run(labeled(TV), {"a.jpg": prediction_for_image(W, H, TV, rectangle(400, 300, 500, 380))})["per_image"]["a.jpg"]
+    assert entry["false_positives"] == 1
+
+
+def test_per_image_keeps_reflection_ious_apart_from_the_headline_ones():
+    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(rectangle(350, 250, 550, 350), reflection=True))}
+    entry = run(gt, {"a.jpg": prediction_for_image(W, H, TV)})["per_image"]["a.jpg"]
+    assert entry["ious"] == [pytest.approx(1.0)]
+    assert entry["reflection_ious"] == [0.0]
+
+
+def test_per_image_has_an_entry_for_a_no_tv_image_and_omits_errors_and_skipped_images():
+    gt = {"none.jpg": ground_truth_for_image(W, H),
+          "err.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV)),
+          "skip.jpg": ground_truth_for_skipped_image(W, H)}
+    per_image = run(gt, {"none.jpg": prediction_for_image(W, H), "err.jpg": prediction_for_image(W, H, status="error")})["per_image"]
+    assert list(per_image) == ["none.jpg"]
+    assert per_image["none.jpg"]["ious"] == []

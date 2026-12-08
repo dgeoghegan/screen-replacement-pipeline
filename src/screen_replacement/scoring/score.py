@@ -72,7 +72,9 @@ def score(ground_truth, predictions):
         "match_min_iou": MATCH_MIN_IOU,
         "thresholds": list(THRESHOLDS),
         "matched": 0,
+        "missed": 0,
         "false_positives": 0,
+        "per_image": {},
         "no_tv": {"images": 0, "correct": 0},
         "truncation": {"tvs": 0, "agree": 0},
         "errors": [],
@@ -105,11 +107,14 @@ def score(ground_truth, predictions):
             report["no_tv"]["correct"] += not predicted_quads
 
         real_tv_count = sum(not tv.get("reflection") for tv in true_tvs)
+        image_ious, reflection_ious = [], []
         for index, tv in enumerate(true_tvs):
             iou = iou_by_true_index.get(index, 0.0)
             if tv.get("reflection"):
                 add_to_tally(categories["reflection"], iou)
+                reflection_ious.append(iou)
                 continue
+            image_ious.append(iou)
             add_to_tally(headline, iou)
             iou_total += iou
             if tv.get("truncated"):
@@ -122,6 +127,13 @@ def score(ground_truth, predictions):
                 add_to_tally(categories["occluded"], iou)
             if real_tv_count >= 2:
                 add_to_tally(categories["multi_tv"], iou)
+        report["missed"] += image_ious.count(0.0)
+        report["per_image"][name] = {
+            "ious": image_ious,
+            "reflection_ious": reflection_ious,
+            "missed": image_ious.count(0.0),
+            "false_positives": len(predicted_quads) - len(pairs),
+        }
 
     report.update(headline)
     report["mean_iou"] = iou_total / headline["tvs"] if headline["tvs"] else None
