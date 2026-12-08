@@ -8,6 +8,7 @@ import importlib.metadata
 import json
 import platform
 import subprocess
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,6 +21,9 @@ from screen_replacement.llm.gemini import GeminiError
 
 SCHEMA_VERSION = 1
 DETECTOR_NAME = "yolo+gemini"
+UNREADABLE = "cannot read image"
+RETRY_PASSES = 2
+RETRY_PAUSE_SECONDS = 30
 TRACKED_PACKAGES = ("torch", "ultralytics", "opencv-python", "numpy", "google-genai")
 
 
@@ -32,7 +36,7 @@ def predict_image(image_path, detect, run_id, mock=False):
     """One image's prediction entry. Only GeminiError becomes an error status; other exceptions are bugs."""
     img = cv2.imread(image_path)
     if img is None:
-        return {"image_size": None, "status": "error", "detail": "cannot read image", "tvs": []}
+        return {"image_size": None, "status": "error", "detail": UNREADABLE, "tvs": []}
     height, width = img.shape[:2]
     entry = {"image_size": [width, height], "status": "ok", "tvs": []}
     try:
@@ -52,13 +56,33 @@ def predict_image(image_path, detect, run_id, mock=False):
     return entry
 
 
-def build_predictions(image_paths, detect, run, run_id, mock=False):
+def build_predictions(image_paths, detect, run, run_id, mock=False, retry_passes=0, retry_pause=0, sleep=time.sleep):
+    """Predict every image, then give the images that failed (Gemini errors) further passes after a pause."""
     images = {}
-    for index, path in enumerate(image_paths, 1):
-        name = Path(path).name
-        images[name] = predict_image(path, detect, run_id, mock)
+    total = len(image_paths)
+    paths = {Path(p).name: p for p in image_paths}
+
+    def predict(name, label):
+        images[name] = predict_image(paths[name], detect, run_id, mock)
         outcome = images[name].get("detail") or f"{len(images[name]['tvs'])} TV(s)"
-        print(f"[{index}/{len(image_paths)}] {name}: {images[name]['status']}, {outcome}")
+        print(f"{label} {name}: {images[name]['status']}, {outcome}")
+
+    for index, name in enumerate(paths, 1):
+        predict(name, f"[{index}/{total}]")
+
+    retried, passes_used = [], 0
+    for number in range(1, retry_passes + 1):
+        failed = [n for n, e in images.items() if e["status"] == "error" and e.get("detail") != UNREADABLE]
+        if not failed:
+            break
+        passes_used = number
+        print(f"retry pass {number}/{retry_passes}: {len(failed)} image(s) after {retry_pause}s")
+        sleep(retry_pause)
+        for name in failed:
+            predict(name, f"[retry {number}]")
+            if name not in retried:
+                retried.append(name)
+    run["retry_passes_used"], run["retried_images"] = passes_used, retried
     return {"schema_version": SCHEMA_VERSION, "run": run, "images": images}
 
 
@@ -118,6 +142,10 @@ def main(argv=None, detector=None):
     ap.add_argument("--out", type=Path, help="default: results/<run_id>/predictions.json")
     ap.add_argument("--only", help="only images whose filename contains this text")
     ap.add_argument("--mock", action="store_true", help="canned Gemini responses; checks wiring, not accuracy")
+    ap.add_argument("--retry-passes", type=int, default=RETRY_PASSES,
+                    help="extra passes over images that failed with a Gemini error (default %(default)s)")
+    ap.add_argument("--retry-pause", type=float, default=RETRY_PAUSE_SECONDS,
+                    help="seconds to wait before each extra pass (default %(default)s)")
     args = ap.parse_args(argv)
 
     started = datetime.now(UTC)
@@ -141,7 +169,7 @@ def main(argv=None, detector=None):
         "environment": environment_info(),
     }
 
-    doc = build_predictions(paths, detect, run, run_id, args.mock)
+    doc = build_predictions(paths, detect, run, run_id, args.mock, args.retry_passes, args.retry_pause)
     finished = datetime.now(UTC)
     run["finished_at"] = finished.isoformat()
     run["runtime_seconds"] = round((finished - started).total_seconds(), 2)

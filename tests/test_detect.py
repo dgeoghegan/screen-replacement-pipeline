@@ -5,6 +5,8 @@ The detector is injected, so these tests need no YOLO weights, Gemini key or net
 import importlib.metadata
 import json
 import platform
+from collections import defaultdict
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -188,7 +190,7 @@ def test_build_predictions_keys_images_by_filename(tmp_path):
     paths = [write_image(tmp_path / "a.jpg"), write_image(tmp_path / "b.jpg")]
     doc = build_predictions(paths, detector_returning(), {"run_id": "r"}, run_id="r")
     assert doc["schema_version"] == 1
-    assert doc["run"] == {"run_id": "r"}
+    assert doc["run"]["run_id"] == "r"
     assert sorted(doc["images"]) == ["a.jpg", "b.jpg"]
 
 
@@ -273,3 +275,89 @@ def test_main_records_which_images_the_run_selected(tmp_path):
     main(["--images", str(images), "--out", str(subset), "--only", "alpha"], detector=detector_returning())
     assert json.loads(everything.read_text())["run"]["selected_images"] == ["alpha.jpg", "beta.jpg"]
     assert json.loads(subset.read_text())["run"]["selected_images"] == ["alpha.jpg"]
+
+
+# ---- retrying failed images at the end of the run ----------------------------
+
+def flaky_detector(failures):
+    """Raises GeminiError for the first N calls on each named image, then returns a TV."""
+    calls = defaultdict(int)
+
+    def detect(image_path, run_id="", mock=False):
+        name = Path(image_path).name
+        calls[name] += 1
+        if calls[name] <= failures.get(name, 0):
+            raise GeminiError("503 overloaded")
+        return [{"quad": [TL, TR, BR, BL], "confirm_confidence": 0.9}]
+
+    detect.calls = calls
+    return detect
+
+
+def two_images(tmp_path):
+    return [write_image(tmp_path / "a.jpg"), write_image(tmp_path / "b.jpg")]
+
+
+def build_with_retries(tmp_path, failures, passes, pause=7):
+    detect, sleeps = flaky_detector(failures), []
+    doc = build_predictions(two_images(tmp_path), detect, {"run_id": "r"}, "r",
+                            retry_passes=passes, retry_pause=pause, sleep=sleeps.append)
+    return doc, detect, sleeps
+
+
+def test_an_image_that_failed_is_retried_after_the_rest_have_run(tmp_path):
+    doc, detect, sleeps = build_with_retries(tmp_path, {"b.jpg": 1}, passes=2)
+    assert doc["images"]["b.jpg"]["status"] == "ok" and len(doc["images"]["b.jpg"]["tvs"]) == 1
+    assert (doc["run"]["retried_images"], doc["run"]["retry_passes_used"]) == (["b.jpg"], 1)
+    assert sleeps == [7]
+
+
+def test_images_that_succeeded_are_not_run_again(tmp_path):
+    _, detect, _ = build_with_retries(tmp_path, {"b.jpg": 1}, passes=2)
+    assert (detect.calls["a.jpg"], detect.calls["b.jpg"]) == (1, 2)
+
+
+def test_an_image_that_keeps_failing_stops_after_the_last_pass_and_stays_an_error(tmp_path):
+    doc, detect, sleeps = build_with_retries(tmp_path, {"b.jpg": 99}, passes=2)
+    assert doc["images"]["b.jpg"]["status"] == "error"
+    assert detect.calls["b.jpg"] == 3
+    assert (doc["run"]["retry_passes_used"], doc["run"]["retried_images"]) == (2, ["b.jpg"])
+    assert sleeps == [7, 7]
+
+
+def test_no_failures_means_no_pause_and_no_retry_record(tmp_path):
+    doc, _, sleeps = build_with_retries(tmp_path, {}, passes=2)
+    assert sleeps == [] and doc["run"]["retry_passes_used"] == 0 and doc["run"]["retried_images"] == []
+
+
+def test_zero_retry_passes_disables_retrying(tmp_path):
+    doc, detect, sleeps = build_with_retries(tmp_path, {"b.jpg": 1}, passes=0)
+    assert doc["images"]["b.jpg"]["status"] == "error" and detect.calls["b.jpg"] == 1 and sleeps == []
+
+
+def test_an_unreadable_image_is_not_retried(tmp_path):
+    bad = tmp_path / "bad.jpg"
+    bad.write_text("not an image")
+    detect, sleeps = flaky_detector({}), []
+    doc = build_predictions([str(bad)], detect, {"run_id": "r"}, "r", retry_passes=2, retry_pause=7, sleep=sleeps.append)
+    assert doc["images"]["bad.jpg"]["status"] == "error" and sleeps == [] and detect.calls["bad.jpg"] == 0
+
+
+def test_main_retries_failed_images_and_accepts_the_pass_count_and_pause(tmp_path):
+    images = tmp_path / "images"
+    images.mkdir()
+    write_image(images / "a.jpg")
+    out = tmp_path / "p.json"
+    main(["--images", str(images), "--out", str(out), "--retry-passes", "1", "--retry-pause", "0"],
+         detector=flaky_detector({"a.jpg": 1}))
+    doc = json.loads(out.read_text())
+    assert doc["images"]["a.jpg"]["status"] == "ok" and doc["run"]["retried_images"] == ["a.jpg"]
+
+
+def test_main_with_no_retry_passes_leaves_the_failure_in_place(tmp_path):
+    images = tmp_path / "images"
+    images.mkdir()
+    write_image(images / "a.jpg")
+    out = tmp_path / "p.json"
+    main(["--images", str(images), "--out", str(out), "--retry-passes", "0"], detector=flaky_detector({"a.jpg": 1}))
+    assert json.loads(out.read_text())["images"]["a.jpg"]["status"] == "error"
