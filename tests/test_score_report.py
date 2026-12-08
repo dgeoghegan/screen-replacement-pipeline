@@ -115,3 +115,22 @@ def test_summary_shortens_a_long_list_of_errored_images():
     gt = {f"img{i:02d}.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A)) for i in range(12)}
     text = summary_for(gt, {})
     assert "img00.jpg" in text and "(+7 more)" in text and "img11.jpg" not in text
+
+
+def test_summary_names_the_ground_truth_and_scorer_it_used():
+    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A))}
+    report = score(gt, predictions_doc({"a.jpg": prediction_for_image(W, H, TV_A)}))
+    assert f"ground truth {report['gt_sha'][:12]}" in format_summary(report)
+    assert f"scorer version {report['scorer_version']}" in format_summary(report)
+
+
+def test_main_only_hashes_the_ground_truth_that_was_actually_scored(tmp_path):
+    ground_truth = {"alpha.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A)),
+                    "beta.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_B))}
+    (tmp_path / "ground_truth.json").write_text(json.dumps(ground_truth))
+    (tmp_path / "predictions.json").write_text(json.dumps(predictions_doc({})))
+    base = ["--ground-truth", str(tmp_path / "ground_truth.json"), "--predictions", str(tmp_path / "predictions.json")]
+    main([*base, "--out", str(tmp_path / "all.json")])
+    main([*base, "--out", str(tmp_path / "subset.json"), "--only", "alpha"])
+    shas = [json.loads((tmp_path / name).read_text())["gt_sha"] for name in ("all.json", "subset.json")]
+    assert shas[0] != shas[1]

@@ -6,6 +6,7 @@ pixels and may extend past the image, so overlap is measured on the visible part
 Usage: python -m screen_replacement.scoring.score --predictions results/<run_id>/predictions.json
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -14,11 +15,20 @@ from scipy.optimize import linear_sum_assignment
 
 from screen_replacement.geometry import truncated_sides, visible_iou
 
+# Bump when what the numbers mean changes: thresholds, matching, or the geometry in geometry.py.
+# Runs with different versions are not comparable.
+SCORER_VERSION = 1
 THRESHOLDS = (0.5, 0.75, 0.9, 0.95, 0.99)
 MATCH_MIN_IOU = 0.1  # below this a prediction and a label are not considered the same TV
 FLOAT_SLACK = 1e-9
 ERRORS_SHOWN = 5
 CATEGORIES = ("truncated", "occluded", "reflection", "multi_tv")
+
+
+def ground_truth_sha(ground_truth):
+    """Hash of the labels. Ignores when they were saved, so re-saving an unchanged label is not a new dataset."""
+    labels = {name: {k: v for k, v in entry.items() if k != "labeled_at"} for name, entry in ground_truth.items()}
+    return hashlib.sha256(json.dumps(labels, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def match_tvs(true_quads, predicted_quads, width, height):
@@ -57,6 +67,9 @@ def score(ground_truth, predictions):
     headline = new_tally()
     categories = {name: new_tally() for name in CATEGORIES}
     report = {
+        "scorer_version": SCORER_VERSION,
+        "gt_sha": ground_truth_sha(ground_truth),
+        "match_min_iou": MATCH_MIN_IOU,
         "thresholds": list(THRESHOLDS),
         "matched": 0,
         "false_positives": 0,
@@ -134,6 +147,7 @@ def format_summary(report):
     for name, tally in report["categories"].items():
         lines.append(f"  {name}: {tally['tvs']} TVs; IoU >= 0.5 {fraction(tally['success']['0.5'], tally['tvs'])}; "
                      f"IoU >= 0.9 {fraction(tally['success']['0.9'], tally['tvs'])}")
+    lines.append(f"ground truth {report['gt_sha'][:12]}, scorer version {report['scorer_version']}")
     if report["errors"]:
         shown, hidden = report["errors"][:ERRORS_SHOWN], len(report["errors"]) - ERRORS_SHOWN
         lines.append("images left out because of errors: " + ", ".join(shown) + (f" (+{hidden} more)" if hidden > 0 else ""))

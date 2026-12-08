@@ -10,7 +10,13 @@ from helpers import (
 )
 
 from screen_replacement.geometry import visible_iou
-from screen_replacement.scoring.score import MATCH_MIN_IOU, THRESHOLDS, score
+from screen_replacement.scoring.score import (
+    MATCH_MIN_IOU,
+    SCORER_VERSION,
+    THRESHOLDS,
+    ground_truth_sha,
+    score,
+)
 
 W, H = 600, 400
 TV = rectangle(100, 100, 300, 200)  # 200 x 100
@@ -190,3 +196,59 @@ def test_matches_list_records_the_pairing_and_iou():
     pairs = {(m["gt"], m["pred"]) for m in r["matches"]}
     assert pairs == {(0, 1), (1, 0)}
     assert all(m["image"] == "a.jpg" and m["iou"] == pytest.approx(1.0) for m in r["matches"])
+
+
+# ---- provenance: what the numbers were measured with -----------------------
+
+def labeled(*quads):
+    return {"a.jpg": ground_truth_for_image(W, H, *[ground_truth_tv(q) for q in quads])}
+
+
+def test_report_records_the_scorer_version():
+    r = run(labeled(TV), {"a.jpg": prediction_for_image(W, H, TV)})
+    assert r["scorer_version"] == SCORER_VERSION
+    assert isinstance(SCORER_VERSION, int) and SCORER_VERSION >= 1
+
+
+def test_report_records_the_match_gate():
+    assert run(labeled(TV), {})["match_min_iou"] == MATCH_MIN_IOU
+
+
+def test_report_records_the_hash_of_the_ground_truth_it_used():
+    gt = labeled(TV)
+    assert run(gt, {})["gt_sha"] == ground_truth_sha(gt)
+
+
+def test_ground_truth_hash_is_stable_for_the_same_labels():
+    assert ground_truth_sha(labeled(TV)) == ground_truth_sha(labeled(TV))
+
+
+def test_ground_truth_hash_changes_when_a_corner_moves():
+    assert ground_truth_sha(labeled(TV)) != ground_truth_sha(labeled(rectangle(101, 100, 300, 200)))
+
+
+def test_ground_truth_hash_changes_when_a_flag_changes():
+    plain = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV))}
+    occluded = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV, occluded=True))}
+    assert ground_truth_sha(plain) != ground_truth_sha(occluded)
+
+
+def test_ground_truth_hash_changes_when_an_image_is_added():
+    both = {**labeled(TV), "b.jpg": ground_truth_for_image(W, H)}
+    assert ground_truth_sha(labeled(TV)) != ground_truth_sha(both)
+
+
+def test_ground_truth_hash_changes_when_an_image_is_skipped():
+    assert ground_truth_sha(labeled(TV)) != ground_truth_sha({"a.jpg": ground_truth_for_skipped_image(W, H)})
+
+
+def test_ground_truth_hash_ignores_when_the_label_was_saved():
+    first = labeled(TV)
+    resaved = {"a.jpg": {**first["a.jpg"], "labeled_at": "2030-12-31T23:59:59Z"}}
+    assert ground_truth_sha(first) == ground_truth_sha(resaved)
+
+
+def test_ground_truth_hash_does_not_depend_on_key_order():
+    forward = {"a.jpg": ground_truth_for_image(W, H), "b.jpg": ground_truth_for_image(W, H)}
+    backward = {"b.jpg": ground_truth_for_image(W, H), "a.jpg": ground_truth_for_image(W, H)}
+    assert ground_truth_sha(forward) == ground_truth_sha(backward)
