@@ -7,10 +7,10 @@ import json
 import re
 
 from screen_replacement.reporting.index import build_index
+from helpers import assert_no_external_resources
+
 from screen_replacement.reporting.site import (
-    BADGE_HELP,
     build_site,
-    esc,
     main,
     render_index_page,
     render_run_page,
@@ -143,8 +143,7 @@ def test_file_names_in_urls_are_quoted():
 
 
 def test_page_works_without_external_resources():
-    page = render_run_page(record_for(), predictions_for({"room.jpg": [crop("yolo_debug")]}))
-    assert "http://" not in page and "https://" not in page
+    assert_no_external_resources(render_run_page(record_for(), predictions_for({"room.jpg": [crop("yolo_debug")]})))
 
 
 # ---- the runs page ------------------------------------------------------------
@@ -174,27 +173,29 @@ def test_runs_page_shows_what_changed_since_the_previous_run(tmp_path):
     assert "commit" in render_index_page(index)
 
 
-def test_runs_page_explains_every_badge(tmp_path):
+def test_the_badges_are_explained_in_a_legend_and_in_tooltips(tmp_path):
+    page = render_index_page(index_with(tmp_path, ("a", {"mock": True, "git_dirty": True})))
+    for badge in ("official", "mock", "uncommitted", "incomplete"):
+        assert re.search(rf"<dt>{badge}</dt><dd>[^<]+</dd>", page)
+    assert re.search(r'class="flag mock" title="[^"]+"', page)
+    assert re.search(r'class="flag uncommitted" title="[^"]+"', page)
+
+
+def test_the_segment_and_changes_columns_are_explained_in_the_legend(tmp_path):
     page = render_index_page(index_with(tmp_path, ("a", {})))
-    for badge, meaning in BADGE_HELP.items():
-        assert badge in page and esc(meaning) in page
-
-
-def test_each_badge_has_a_tooltip_with_its_meaning(tmp_path):
-    index = index_with(tmp_path, ("a", {"mock": True, "git_dirty": True}))
-    page = render_index_page(index)
-    assert f'title="{esc(BADGE_HELP["mock"])}"' in page
-    assert f'title="{esc(BADGE_HELP["uncommitted"])}"' in page
-
-
-def test_runs_page_explains_segments_and_the_changes_column(tmp_path):
-    page = render_index_page(index_with(tmp_path, ("a", {})))
-    assert "same images, labels and scorer" in page
-    assert "Changed since previous run" in page and "library versions" in page
+    for column in ("Segment", "Changed since previous run"):
+        assert re.search(rf"<dt>{column}</dt><dd>[^<]+</dd>", page)
 
 
 def test_the_legend_is_not_shown_when_there_are_no_runs(tmp_path):
-    assert "What the badges mean" not in render_index_page(build_index(tmp_path))
+    assert '<dl class="legend">' not in render_index_page(build_index(tmp_path))
+
+
+def test_runs_page_shows_the_trend_charts_above_the_table(tmp_path):
+    page = render_index_page(index_with(tmp_path, ("a", {"run_id": "ra"}),
+                                        ("b", {"run_id": "rb", "started_at": "2026-12-08T01:00:00+00:00"})))
+    assert 'class="trends viz-root"' in page and "<svg" in page
+    assert page.index('class="trends viz-root"') < page.index("<table")
 
 
 def test_runs_page_lists_skipped_folders(tmp_path):
@@ -203,8 +204,9 @@ def test_runs_page_lists_skipped_folders(tmp_path):
     assert "half" in page and "no record.json" in page
 
 
-def test_runs_page_with_no_runs_says_so(tmp_path):
-    assert "No runs yet" in render_index_page(build_index(tmp_path))
+def test_runs_page_with_no_runs_says_so_and_has_no_charts(tmp_path):
+    page = render_index_page(build_index(tmp_path))
+    assert "No runs yet" in page and "<svg" not in page
 
 
 def test_runs_page_escapes_dynamic_text(tmp_path):

@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from screen_replacement.reporting.index import build_index, write_index
+from screen_replacement.reporting.trends import trend_section
 from screen_replacement.settings import results_root
 
 STYLE = """
@@ -218,7 +219,8 @@ def render_index_page(index):
                 f'<td>{esc(headline["errors"])}</td><td class="muted">{esc(changed_text)}</td>'
                 f'<td class="muted">{esc(run["segment"])}</td></tr>')
         body = ('<h1>Runs</h1><p class="meta">Runs in the same segment were measured the same way (same images, labels '
-                'and scorer), so their scores can be compared.</p><table><thead><tr><th>Run</th><th>Commit</th><th></th>'
+                'and scorer), so their scores can be compared.</p>' + trend_section(index) +
+                '<table><thead><tr><th>Run</th><th>Commit</th><th></th>'
                 '<th>Mean IoU</th><th>IoU ≥ 0.5</th><th>IoU ≥ 0.9</th><th>Errors</th><th>Changed since previous run</th>'
                 f'<th>Segment</th></tr></thead><tbody>{"".join(rows)}</tbody></table>' + legend())
     if index["skipped"]:

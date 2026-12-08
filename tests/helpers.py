@@ -1,4 +1,19 @@
 """Builders for ground-truth and predictions documents, so each test states only what it varies."""
+import re
+
+EXTERNAL_RESOURCE = re.compile(
+    r"""\b(?:src|href|action|poster)\s*=\s*["']\s*(?:https?:)?//"""  # an attribute that points off the page's host
+    r"""|<link\b|@import\b"""  # stylesheets and imports
+    r"""|url\(\s*["']?\s*(?:https?:)?//"""  # CSS url(...) to another host
+    r"""|<script\b[^>]*\bsrc\b""",  # scripts must be inline
+    re.IGNORECASE,
+)
+
+
+def assert_no_external_resources(markup):
+    """The page loads nothing from outside. A URL written as visible text (an error message, a note) is fine."""
+    found = EXTERNAL_RESOURCE.search(markup)
+    assert found is None, f"external resource: {found.group(0)}"
 
 
 def rectangle(x0, y0, x1, y1):
