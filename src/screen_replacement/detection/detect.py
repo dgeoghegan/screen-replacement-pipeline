@@ -4,7 +4,9 @@ Usage: python -m screen_replacement.detection.detect --images dataset/images [--
 """
 import argparse
 import hashlib
+import importlib.metadata
 import json
+import platform
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,6 +20,7 @@ from screen_replacement.llm.gemini import GeminiError
 
 SCHEMA_VERSION = 1
 DETECTOR_NAME = "yolo+gemini"
+TRACKED_PACKAGES = ("torch", "ultralytics", "opencv-python", "numpy", "google-genai")
 
 
 def predicted_quad(quad):
@@ -37,7 +40,13 @@ def predict_image(image_path, detect, run_id, mock=False):
     except GeminiError as error:
         return {**entry, "status": "error", "detail": str(error)}
     entry["tvs"] = [
-        {"quad": predicted_quad(d["quad"]), "confidence": d.get("confirm_confidence", d.get("tv_confidence"))}
+        {
+            "quad": predicted_quad(d["quad"]),
+            "confidence": d.get("confirm_confidence", d.get("tv_confidence")),
+            "bbox": d.get("bbox"),
+            "detector_confidence": d.get("tv_confidence"),
+            "reasoning": d.get("reasoning"),
+        }
         for d in detections if d.get("quad")
     ]
     return entry
@@ -70,6 +79,22 @@ def git_state():
     except (subprocess.CalledProcessError, FileNotFoundError):
         return None, False
     return commit, bool(status.strip())
+
+
+def package_version(name):
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def environment_info(requirements=Path("requirements.txt")):
+    """What the run executed on: library versions can shift results without any change to our code."""
+    return {
+        "python": platform.python_version(),
+        "requirements_sha": hash_files([requirements]) if Path(requirements).exists() else None,
+        "packages": {name: package_version(name) for name in TRACKED_PACKAGES},
+    }
 
 
 def real_detector():
@@ -112,9 +137,13 @@ def main(argv=None, detector=None):
         "prompts_sha": hash_files(prompt_files),
         "weights_sha": hash_files([weights]) if weights and weights.exists() else None,
         "images_sha": hash_files(paths),
+        "environment": environment_info(),
     }
 
     doc = build_predictions(paths, detect, run, run_id, args.mock)
+    finished = datetime.now(UTC)
+    run["finished_at"] = finished.isoformat()
+    run["runtime_seconds"] = round((finished - started).total_seconds(), 2)
     out = args.out or Path("results") / run_id / "predictions.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")

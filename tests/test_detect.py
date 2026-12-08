@@ -2,7 +2,9 @@
 
 The detector is injected, so these tests need no YOLO weights, Gemini key or network.
 """
+import importlib.metadata
 import json
+import platform
 
 import cv2
 import numpy as np
@@ -10,9 +12,11 @@ import pytest
 
 from screen_replacement.detection.detect import (
     build_predictions,
+    environment_info,
     git_state,
     hash_files,
     main,
+    package_version,
     predict_image,
     predicted_quad,
 )
@@ -65,8 +69,24 @@ def test_detection_becomes_a_tv_with_the_confirm_confidence(tmp_path):
     assert entry == {
         "image_size": [640, 480],
         "status": "ok",
-        "tvs": [{"quad": predicted_quad([TL, TR, BR, BL]), "confidence": 0.93}],
+        "tvs": [{"quad": predicted_quad([TL, TR, BR, BL]), "confidence": 0.93,
+                 "bbox": None, "detector_confidence": 0.5, "reasoning": None}],
     }
+
+
+def test_detector_fields_are_passed_through_for_later_analysis(tmp_path):
+    bbox = {"x1": 50, "y1": 60, "x2": 350, "y2": 260}
+    detect = detector_returning({"quad": [TL, TR, BR, BL], "bbox": bbox, "tv_confidence": 0.85,
+                                 "reasoning": "YOLO conf=0.85", "confirm_confidence": 0.99})
+    tv = predict_image(write_image(tmp_path / "a.jpg"), detect, run_id="r")["tvs"][0]
+    assert (tv["bbox"], tv["detector_confidence"], tv["reasoning"]) == (bbox, 0.85, "YOLO conf=0.85")
+    assert tv["confidence"] == 0.99
+
+
+def test_missing_detector_fields_are_recorded_as_null(tmp_path):
+    detect = detector_returning({"quad": [TL, TR, BR, BL]})
+    tv = predict_image(write_image(tmp_path / "a.jpg"), detect, run_id="r")["tvs"][0]
+    assert (tv["bbox"], tv["detector_confidence"], tv["reasoning"], tv["confidence"]) == (None, None, None, None)
 
 
 def test_confidence_falls_back_to_the_detector_confidence(tmp_path):
@@ -135,6 +155,33 @@ def test_git_state_reports_a_commit_and_a_dirty_flag():
     assert commit is None or (len(commit) == 40 and set(commit) <= set("0123456789abcdef"))
 
 
+# ---- environment -----------------------------------------------------------
+
+def test_package_version_reports_an_installed_package():
+    assert package_version("numpy") == importlib.metadata.version("numpy")
+
+
+def test_package_version_is_none_for_a_package_that_is_not_installed():
+    assert package_version("surely-not-an-installed-package") is None
+
+
+def test_environment_info_records_python_and_tracked_package_versions():
+    info = environment_info()
+    assert info["python"] == platform.python_version()
+    assert info["packages"]["numpy"] == importlib.metadata.version("numpy")
+    assert {"torch", "ultralytics", "opencv-python", "google-genai"} <= set(info["packages"])
+
+
+def test_environment_info_hashes_the_requirements_file(tmp_path):
+    requirements = tmp_path / "requirements.txt"
+    requirements.write_text("numpy==2.0.2\n")
+    assert environment_info(requirements)["requirements_sha"] == hash_files([requirements])
+
+
+def test_environment_info_without_a_requirements_file_records_null(tmp_path):
+    assert environment_info(tmp_path / "missing.txt")["requirements_sha"] is None
+
+
 # ---- build_predictions -----------------------------------------------------
 
 def test_build_predictions_keys_images_by_filename(tmp_path):
@@ -157,6 +204,28 @@ def test_main_writes_predictions_json(tmp_path):
     doc = json.loads(out.read_text())
     assert doc["images"]["a.jpg"]["tvs"][0]["quad"] == predicted_quad([TL, TR, BR, BL])
     assert {"run_id", "git_commit", "git_dirty", "images_sha", "started_at"} <= set(doc["run"])
+
+
+def test_main_records_when_the_run_finished_and_how_long_it_took(tmp_path):
+    images = tmp_path / "images"
+    images.mkdir()
+    write_image(images / "a.jpg")
+    out = tmp_path / "p.json"
+    main(["--images", str(images), "--out", str(out)], detector=detector_returning())
+    run = json.loads(out.read_text())["run"]
+    assert run["finished_at"] >= run["started_at"]
+    assert isinstance(run["runtime_seconds"], float) and run["runtime_seconds"] >= 0
+
+
+def test_main_records_the_environment(tmp_path):
+    images = tmp_path / "images"
+    images.mkdir()
+    write_image(images / "a.jpg")
+    out = tmp_path / "p.json"
+    main(["--images", str(images), "--out", str(out)], detector=detector_returning())
+    environment = json.loads(out.read_text())["run"]["environment"]
+    assert environment["python"] == platform.python_version()
+    assert "numpy" in environment["packages"]
 
 
 def test_main_only_selects_images_by_name(tmp_path):
