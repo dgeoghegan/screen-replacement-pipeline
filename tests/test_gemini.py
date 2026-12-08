@@ -116,3 +116,103 @@ def test_the_real_library_accepts_the_arguments_we_pass():
     client = genai.Client(api_key="test-key-not-used")
     assert part is not None and config.response_mime_type == "application/json"
     assert callable(client.models.generate_content)
+
+
+# ---- retrying transient errors (503 overloaded, 429 rate limited) -------------
+
+class FakeAPIError(Exception):
+    """Carries an HTTP status in .code, as google.genai.errors.APIError does."""
+
+    def __init__(self, code):
+        super().__init__(f"{code} error")
+        self.code = code
+
+
+class ScriptedModels:
+    """Answers each call with the next item: an exception to raise, or a response to return."""
+
+    def __init__(self, outcomes):
+        self.outcomes, self.calls = list(outcomes), 0
+
+    def generate_content(self, **kwargs):
+        self.calls += 1
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+class ScriptedClient:
+    def __init__(self, *outcomes):
+        self.models = ScriptedModels(outcomes)
+
+
+@pytest.fixture
+def sleeps(monkeypatch):
+    recorded = []
+    monkeypatch.setattr(gemini.time, "sleep", recorded.append)
+    return recorded
+
+
+OK = FakeResponse('{"ok": true}')
+
+
+def test_a_transient_error_is_retried_after_a_pause(monkeypatch, fake_library, sleeps):
+    client = ScriptedClient(FakeAPIError(503), OK)
+    monkeypatch.setattr(gemini, "_client", client)
+    assert gemini.ask_gemini_vision("p", b"x")[0] == '{"ok": true}'
+    assert client.models.calls == 2 and sleeps == [1]
+
+
+def test_the_pause_grows_with_each_retry(monkeypatch, fake_library, sleeps):
+    client = ScriptedClient(FakeAPIError(503), FakeAPIError(503), FakeAPIError(503), OK)
+    monkeypatch.setattr(gemini, "_client", client)
+    gemini.ask_gemini_vision("p", b"x")
+    assert sleeps == [1, 2, 4]
+
+
+def test_rate_limiting_is_retried_too(monkeypatch, fake_library, sleeps):
+    client = ScriptedClient(FakeAPIError(429), OK)
+    monkeypatch.setattr(gemini, "_client", client)
+    gemini.ask_gemini_vision("p", b"x")
+    assert client.models.calls == 2
+
+
+def test_it_gives_up_after_the_last_retry_and_raises_a_gemini_api_error(monkeypatch, fake_library, sleeps):
+    client = ScriptedClient(*[FakeAPIError(503) for _ in range(4)])
+    monkeypatch.setattr(gemini, "_client", client)
+    with pytest.raises(gemini.GeminiAPIError, match="503"):
+        gemini.ask_gemini_vision("p", b"x")
+    assert client.models.calls == 4 and sleeps == [1, 2, 4]
+
+
+def test_other_http_errors_are_not_retried(monkeypatch, fake_library, sleeps):
+    client = ScriptedClient(FakeAPIError(400), OK)
+    monkeypatch.setattr(gemini, "_client", client)
+    with pytest.raises(gemini.GeminiAPIError):
+        gemini.ask_gemini_vision("p", b"x")
+    assert client.models.calls == 1 and sleeps == []
+
+
+def test_errors_without_a_status_code_are_not_retried(monkeypatch, fake_library, sleeps):
+    client = ScriptedClient(RuntimeError("network down"), OK)
+    monkeypatch.setattr(gemini, "_client", client)
+    with pytest.raises(gemini.GeminiAPIError):
+        gemini.ask_gemini_vision("p", b"x")
+    assert client.models.calls == 1 and sleeps == []
+
+
+def test_an_empty_response_is_not_retried(monkeypatch, fake_library, sleeps):
+    client = ScriptedClient(FakeResponse(""), OK)
+    monkeypatch.setattr(gemini, "_client", client)
+    with pytest.raises(gemini.GeminiParseError):
+        gemini.ask_gemini_vision("p", b"x")
+    assert client.models.calls == 1
+
+
+@pytest.mark.filterwarnings("ignore::pydantic.warnings.PydanticDeprecatedSince212")
+def test_the_real_library_reports_the_http_status_in_code():
+    from google.genai import errors
+
+    error = errors.APIError(503, {"error": {"code": 503, "message": "overloaded", "status": "UNAVAILABLE"}})
+    assert error.code == 503
