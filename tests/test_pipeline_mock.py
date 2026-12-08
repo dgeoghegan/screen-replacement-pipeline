@@ -10,8 +10,9 @@ import cv2
 import numpy as np
 
 
-def test_pipeline_runs_end_to_end_with_canned_responses(tmp_path, monkeypatch):
-    from screen_replacement import run  # imported here so a broken import fails this test, not collection
+def run_pipeline(tmp_path, monkeypatch, photo_names, *extra_args):
+    """Runs run.main() in mock mode on synthetic photos; returns the output folder."""
+    from screen_replacement import run  # imported here so a broken import fails the test, not collection
 
     monkeypatch.chdir(tmp_path)  # run.py reads assets/ and writes logs/ relative to the working directory
     (tmp_path / "assets").mkdir()
@@ -20,11 +21,27 @@ def test_pipeline_runs_end_to_end_with_canned_responses(tmp_path, monkeypatch):
     photos = tmp_path / "photos"
     photos.mkdir()
     gradient = np.tile(np.linspace(0, 255, 640, dtype=np.uint8), (480, 1))
-    cv2.imwrite(str(photos / "room.jpg"), cv2.merge([gradient, gradient[::-1], gradient]))
+    for name in photo_names:
+        cv2.imwrite(str(photos / name), cv2.merge([gradient, gradient[::-1], gradient]))
 
-    monkeypatch.setattr(sys, "argv", ["run", "--input_dir", str(photos), "--output_dir", str(tmp_path / "out"), "--mock"])
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["run", "--input_dir", str(photos), "--output_dir", str(out), "--mock", *extra_args])
     run.main()
+    return out
 
-    assert [p.name for p in (tmp_path / "out").iterdir()] == ["room_replaced.jpg"]
+
+def logged_results(tmp_path):
     rows = [json.loads(line) for line in (tmp_path / "logs" / "image_results.jsonl").read_text().splitlines()]
-    assert [(r["image"], r["status"]) for r in rows] == [("room.jpg", "success")]
+    return sorted((r["image"], r["status"]) for r in rows)
+
+
+def test_pipeline_runs_end_to_end_with_canned_responses(tmp_path, monkeypatch):
+    out = run_pipeline(tmp_path, monkeypatch, ["room.jpg"])
+    assert [p.name for p in out.iterdir()] == ["room_replaced.jpg"]
+    assert logged_results(tmp_path) == [("room.jpg", "success")]
+
+
+def test_only_processes_images_whose_name_contains_the_text(tmp_path, monkeypatch):
+    out = run_pipeline(tmp_path, monkeypatch, ["kitchen.jpg", "living_room.jpg"], "--only", "living")
+    assert [p.name for p in out.iterdir()] == ["living_room_replaced.jpg"]
+    assert logged_results(tmp_path) == [("living_room.jpg", "success")]

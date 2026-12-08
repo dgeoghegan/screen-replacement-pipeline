@@ -95,10 +95,11 @@ def main():
     parser.add_argument("--tv_noconfirm", action="store_true", help="Only with --mock. Force Gemini TV confirmation to return no")
     parser.add_argument("--compare", action="store_true", help="Compare results against ground truth bbox using IoU")
     parser.add_argument("--workers", type=int, default=1, help="Number of parallel workers")
+    parser.add_argument("--only", help="Only images whose filename contains this text")
     parser.add_argument("--evaluate", action="store_true", help="Run Gemini evaluator on replacements (default: off)")
     args = parser.parse_args()
 
-    image_paths = discover_images(args.input_dir)
+    image_paths = discover_images(args.input_dir, only=args.only)
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
     stats = RunStats()
     stats.total_images = len(image_paths)

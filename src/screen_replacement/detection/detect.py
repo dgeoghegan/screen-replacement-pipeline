@@ -97,7 +97,7 @@ def main(argv=None, detector=None):
 
     started = datetime.now(UTC)
     run_id = started.strftime("%Y%m%dT%H%M%S")
-    paths = [p for p in discover_images(args.images) if not args.only or args.only in Path(p).name]
+    paths = discover_images(args.images, only=args.only)
     detect, settings, weights = real_detector() if detector is None else (detector, {}, None)
     commit, dirty = git_state()
     prompt_files = sorted(Path(prompts_package.__file__).parent.glob("*.txt"))
