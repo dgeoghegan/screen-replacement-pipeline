@@ -1,6 +1,13 @@
 PYTHON ?= .venv/bin/python
 
-.PHONY: lint test detect score eval label label-review
+.PHONY: setup lint test detect score eval label label-review
+
+# Idempotent: creates .venv if missing, installs pinned requirements and this package, installs the git hooks.
+setup:
+	python3 -m venv .venv
+	$(PYTHON) -m pip install -r requirements.txt
+	$(PYTHON) -m pip install -e . --no-deps
+	@if command -v pre-commit >/dev/null; then pre-commit install; else echo "pre-commit not found; skipping git hooks"; fi
 
 lint:
 	$(PYTHON) -m ruff check .
