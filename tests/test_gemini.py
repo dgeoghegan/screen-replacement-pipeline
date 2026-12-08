@@ -111,10 +111,10 @@ def test_the_real_library_accepts_the_arguments_we_pass():
     from google import genai
     from google.genai import types as real_types
 
-    part = real_types.Part.from_bytes(data=b"x", mime_type="image/jpeg")
-    config = real_types.GenerateContentConfig(response_mime_type="application/json")
+    # the test is that these calls, written exactly as gemini.py makes them, raise no error
+    real_types.Part.from_bytes(data=b"x", mime_type="image/jpeg")
+    real_types.GenerateContentConfig(response_mime_type="application/json")
     client = genai.Client(api_key="test-key-not-used")
-    assert part is not None and config.response_mime_type == "application/json"
     assert callable(client.models.generate_content)
 
 

@@ -20,7 +20,25 @@ from screen_replacement.reporting.site import (
 STEM = "room"
 
 
-def record_for(images=None, **run_changes):
+def row_of(page, folder):
+    """The runs-table row for one run, so assertions cannot be satisfied by text elsewhere on the page."""
+    found = re.search(rf'<tr><td><a href="{re.escape(folder)}/index.html">.*?</tr>', page, re.S)
+    assert found, f"no row for {folder}"
+    return found.group(0)
+
+
+def changed_cell(row):
+    """The 'Changed since previous run' cell: the first muted cell of a runs-table row."""
+    return re.search(r'<td class="muted">([^<]*)</td>', row).group(1)
+
+
+def section_of(page, image_name):
+    found = re.search(rf'<section class="image"><h2>{re.escape(image_name)}</h2>.*?</section>', page, re.S)
+    assert found, f"no section for {image_name}"
+    return found.group(0)
+
+
+def record_for(images=None, mean_iou=0.912, **run_changes):
     images = images if images is not None else {STEM + ".jpg": {}}
     per_image = {}
     for name, extra in images.items():
@@ -34,7 +52,7 @@ def record_for(images=None, **run_changes):
                 "git_dirty": False, "mock": False, "detector": "yolo+gemini", "runtime_seconds": 12.3,
                 "images_sha": "i1", "environment": {}, **run_changes},
         "scoring": {"gt_sha": "g1", "scorer_version": 1, "match_min_iou": 0.1, "thresholds": [0.5]},
-        "headline": {"tvs": 1, "matched": 1, "missed": 0, "false_positives": 0, "mean_iou": 0.912,
+        "headline": {"tvs": 1, "matched": 1, "missed": 0, "false_positives": 0, "mean_iou": mean_iou,
                      "success": {"0.5": 1, "0.9": 1}, "errors": 0},
         "cost": {"gemini_calls": 3, "tokens": {"prompt": 0, "candidates": 0, "total": 1200}},
         "per_image": per_image,
@@ -65,15 +83,15 @@ def test_an_unrecognised_file_is_labelled_with_its_own_name():
 # ---- the run page -------------------------------------------------------------
 
 def test_run_page_shows_the_run_identity_and_headline():
-    page = render_run_page(record_for(), predictions_for({}))
+    page = render_run_page(record_for(mean_iou=0.777), predictions_for({}))
     assert "20261208T000000" in page and "abc1234" in page
-    assert "0.912" in page and "1200" in page
+    assert "0.777" in page and "1200" in page  # the headline mean differs from every per-image IoU
 
 
-def test_run_page_shows_each_image_with_its_iou_and_route():
-    page = render_run_page(record_for(), predictions_for({}))
-    assert "room.jpg" in page and "0.912" in page
-    assert "YOLO box" in page and "OpenCV quad" in page
+def test_run_page_shows_each_image_with_its_own_iou_and_route():
+    page = render_run_page(record_for({"room.jpg": {"iou": 0.321}}, mean_iou=0.777), predictions_for({}))
+    section = section_of(page, "room.jpg")
+    assert "IoU 0.321" in section and "YOLO box" in section and "OpenCV quad" in section
 
 
 def test_gemini_routes_are_described():
@@ -161,16 +179,22 @@ def test_runs_page_links_each_run_by_its_folder(tmp_path):
     assert 'href="try/index.html"' in page and "r-try" in page
 
 
-def test_runs_page_shows_scores_and_flags(tmp_path):
-    index = index_with(tmp_path, ("a", {"run_id": "ra"}), ("b", {"run_id": "rb", "mock": True, "started_at": "2026-12-08T01:00:00+00:00"}))
-    page = render_index_page(index)
-    assert "0.912" in page and "mock" in page and "official" in page
-
-
-def test_runs_page_shows_what_changed_since_the_previous_run(tmp_path):
+def test_each_run_row_shows_its_own_score_and_flags(tmp_path):
     index = index_with(tmp_path, ("a", {"run_id": "ra"}),
-                       ("b", {"run_id": "rb", "started_at": "2026-12-08T01:00:00+00:00", "git_commit": "def5678"}))
-    assert "commit" in render_index_page(index)
+                       ("b", {"run_id": "rb", "mock": True, "mean_iou": 0.555, "started_at": "2026-12-08T01:00:00+00:00"}))
+    page = render_index_page(index)
+    row_a, row_b = row_of(page, "a"), row_of(page, "b")
+    assert 'class="flag official"' in row_a and 'class="flag mock"' not in row_a and "0.912" in row_a
+    assert 'class="flag mock"' in row_b and 'class="flag official"' not in row_b and "0.555" in row_b
+
+
+def test_each_run_row_says_what_changed_since_the_previous_run(tmp_path):
+    index = index_with(
+        tmp_path, ("a", {"run_id": "ra"}),
+        ("b", {"run_id": "rb", "started_at": "2026-12-08T01:00:00+00:00", "git_commit": "def5678"}),
+        ("c", {"run_id": "rc", "started_at": "2026-12-08T02:00:00+00:00", "git_commit": "def5678"}))
+    page = render_index_page(index)
+    assert [changed_cell(row_of(page, folder)) for folder in "abc"] == ["first in its segment", "commit", "nothing"]
 
 
 def test_the_badges_are_explained_in_a_legend_and_in_tooltips(tmp_path):

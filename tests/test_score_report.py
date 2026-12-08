@@ -57,10 +57,11 @@ def test_summary_names_the_images_that_errored():
     assert "a.jpg" in summary_for(gt, {"a.jpg": prediction_for_image(W, H, status="error")})
 
 
-def test_summary_reports_categories():
+def test_summary_reports_each_category_with_its_tv_count_and_success():
     gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A, occluded=True))}
     text = summary_for(gt, {"a.jpg": prediction_for_image(W, H, TV_A)})
-    assert "occluded" in text and "reflection" in text and "truncated" in text
+    assert "occluded: 1 TVs; IoU >= 0.5 1/1 (100.0%)" in text
+    assert "reflection: 0 TVs; IoU >= 0.5 0/0 (n/a)" in text
 
 
 def test_summary_mean_iou_is_shown():

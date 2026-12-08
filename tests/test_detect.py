@@ -4,7 +4,9 @@ The detector is injected, so these tests need no YOLO weights, Gemini key or net
 """
 import importlib.metadata
 import json
+import os
 import platform
+import subprocess
 from collections import defaultdict
 from pathlib import Path
 
@@ -151,10 +153,45 @@ def test_hash_files_depends_on_file_names(tmp_path):
     assert hash_files([tmp_path / "a.txt"]) != hash_files([tmp_path / "b.txt"])
 
 
-def test_git_state_reports_a_commit_and_a_dirty_flag():
-    commit, dirty = git_state()
-    assert isinstance(dirty, bool)
-    assert commit is None or (len(commit) == 40 and set(commit) <= set("0123456789abcdef"))
+def make_repo(path):
+    """A throwaway repository with one committed file; independent of the user's git configuration."""
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                              cwd=path, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "--template=")
+    (path / "tracked.txt").write_text("one")
+    git("add", "tracked.txt")
+    git("commit", "-q", "-m", "first")
+    return git
+
+
+def test_git_state_is_the_head_commit_and_clean_right_after_committing(tmp_path, monkeypatch):
+    git = make_repo(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert git_state() == (git("rev-parse", "HEAD"), False)
+
+
+def test_git_state_is_dirty_after_editing_a_tracked_file(tmp_path, monkeypatch):
+    git = make_repo(tmp_path)
+    (tmp_path / "tracked.txt").write_text("two")
+    monkeypatch.chdir(tmp_path)
+    assert git_state() == (git("rev-parse", "HEAD"), True)
+
+
+def test_git_state_ignores_untracked_files(tmp_path, monkeypatch):
+    make_repo(tmp_path)
+    (tmp_path / "scratch.txt").write_text("not tracked")
+    monkeypatch.chdir(tmp_path)
+    assert git_state()[1] is False
+
+
+def test_git_state_outside_a_repository_has_no_commit(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))  # do not find a repository above tmp_path
+    monkeypatch.chdir(tmp_path)
+    assert git_state() == (None, False)
 
 
 # ---- environment -----------------------------------------------------------

@@ -72,9 +72,10 @@ def test_headline_reports_no_tv_accuracy_errors_and_truncation():
     assert headline["truncation"] == {"tvs": 0, "agree": 0}
 
 
-def test_record_includes_the_category_breakdown():
-    record = make_record(one_tv(occluded=True), found())
-    assert record["categories"]["occluded"]["tvs"] == 1
+def test_record_includes_each_categorys_counts_and_successes():
+    categories = make_record(one_tv(occluded=True), found())["categories"]
+    assert categories["occluded"]["tvs"] == 1 and categories["occluded"]["success"]["0.99"] == 1
+    assert categories["reflection"]["tvs"] == 0 and categories["truncated"]["tvs"] == 0
 
 
 def test_record_of_a_subset_run_covers_only_the_selected_images():
