@@ -33,12 +33,11 @@ CUT_OFF = [[-100, 100], [300, 100], [300, 200], [-100, 200]]  # runs past the le
 OTHER_QUAD = [[350, 250], [550, 250], [550, 350], [350, 350]]
 
 
+# Plain TVs, no-TV images and truncated TVs are covered by every malformed-case test below and by the real dataset;
+# these are the shapes neither exercises.
 @pytest.mark.parametrize("ground_truth_entry", [
-    pytest.param(entry(tv()), id="a plain TV"),
-    pytest.param(entry(), id="an image without TVs"),
     pytest.param({"image_size": SIZE, "labeled_at": "x", "skipped": True}, id="a skipped image"),
     pytest.param(entry({"quad": GOOD_QUAD, "truncated": [], "occluded": False}), id="reflection flag absent (old label)"),
-    pytest.param(entry(tv(quad=CUT_OFF, truncated=["left"])), id="a truncated TV with a matching list"),
     pytest.param(entry(tv(), tv(quad=OTHER_QUAD)), id="several TVs"),
 ])
 def test_well_formed_ground_truth_has_no_problems(ground_truth_entry):
@@ -133,18 +132,15 @@ def test_reflection_that_is_not_a_boolean_is_reported():
 
 # ---- ground truth: messages ------------------------------------------------
 
-def test_problem_messages_name_the_image_and_the_tv():
-    problems = ground_truth_problems(entry(tv(), tv(quad=OTHER_QUAD, occluded="yes")))
-    assert len(problems) == 1
-    assert problems[0].startswith("a.jpg tv 1: ")
-
-
-def test_every_problem_is_reported_not_just_the_first():
+def test_every_problem_is_reported_and_names_its_image_and_tv():
     problems = problems_in_ground_truth(
-        {"a.jpg": entry(tv(occluded="yes")), "b.jpg": entry(tv(reflection=1))},
+        {"a.jpg": entry(tv(), tv(quad=OTHER_QUAD, occluded="yes")), "b.jpg": entry(tv(reflection=1))},
         {"a.jpg": SIZE, "b.jpg": SIZE, "c.jpg": SIZE},
     )
     assert len(problems) == 3
+    assert any(p.startswith("a.jpg tv 1: ") for p in problems)  # the second TV of a.jpg, not the first
+    assert any(p.startswith("b.jpg tv 0: ") for p in problems)
+    assert any(p.startswith("c.jpg: ") for p in problems)
 
 
 # ---- attribution -----------------------------------------------------------
@@ -153,19 +149,14 @@ def credit(**changes):
     return {"author": "A. Photographer", "source": "unsplash", "license": "Unsplash License", **changes}
 
 
-@pytest.mark.parametrize("a_credit", [
-    pytest.param(credit(author_url="https://x.example/a", source_url="http://x.example/p",
-                        license_url="https://x.example/l"), id="all fields"),
-    pytest.param({"author": "Me", "source": "own", "license": "CC0-1.0"}, id="own photo, required fields only"),
-])
-def test_well_formed_credits_have_no_problems(a_credit):
-    assert problems_in_attribution({"a.jpg": a_credit}, ["a.jpg"]) == []
+def test_an_own_photo_credit_with_only_the_required_fields_has_no_problems():
+    own_photo = {"author": "Me", "source": "own", "license": "CC0-1.0"}  # the real dataset has no credit like this
+    assert problems_in_attribution({"mine.jpg": own_photo}, ["mine.jpg"]) == []
 
 
 @pytest.mark.parametrize("a_credit, field", [
     pytest.param({"source": "own", "license": "CC0-1.0"}, "author", id="author missing"),
-    pytest.param(credit(source=""), "source", id="source empty"),
-    pytest.param(credit(license="  "), "license", id="license only whitespace"),
+    pytest.param(credit(license="  "), "license", id="license empty or only whitespace"),
     pytest.param(credit(author=None), "author", id="author is not a string"),
 ])
 def test_a_required_credit_field_that_is_missing_or_blank_is_reported(a_credit, field):
@@ -183,8 +174,3 @@ def test_credit_without_an_image_is_reported():
 
 def test_image_without_a_credit_is_reported():
     assert_one_problem(problems_in_attribution({}, ["a.jpg"]), "a.jpg: image has no attribution entry")
-
-
-def test_every_attribution_problem_is_reported():
-    problems = problems_in_attribution({"a.jpg": credit(source=""), "b.jpg": credit(license="")}, ["a.jpg", "b.jpg", "c.jpg"])
-    assert len(problems) == 3

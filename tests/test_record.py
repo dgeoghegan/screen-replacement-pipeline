@@ -87,18 +87,16 @@ def test_record_of_a_subset_run_covers_only_the_selected_images():
 
 # ---- per image --------------------------------------------------------------
 
-def test_per_image_iou_for_a_found_tv_and_a_missed_tv():
+def test_per_image_iou_is_the_mean_over_its_tvs_and_a_missed_tv_counts_as_zero():
     gt = {"found.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV)),
-          "missed.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV))}
+          "missed.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV)),
+          "multi.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(OTHER))}
     per_image = make_record(gt, {"found.jpg": prediction_for_image(W, H, TV),
-                                 "missed.jpg": prediction_for_image(W, H)})["per_image"]
+                                 "missed.jpg": prediction_for_image(W, H),
+                                 "multi.jpg": prediction_for_image(W, H, TV)})["per_image"]
     assert per_image["found.jpg"]["iou"] == pytest.approx(1.0)
     assert (per_image["missed.jpg"]["iou"], per_image["missed.jpg"]["missed"]) == (0.0, 1)
-
-
-def test_per_image_iou_of_a_multi_tv_image_is_the_mean():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(OTHER))}
-    assert make_record(gt, {"a.jpg": prediction_for_image(W, H, TV)})["per_image"]["a.jpg"]["iou"] == pytest.approx(0.5)
+    assert per_image["multi.jpg"]["iou"] == pytest.approx(0.5)
 
 
 def test_per_image_iou_is_null_for_no_tv_images_and_reflection_only_images():
@@ -163,16 +161,13 @@ def test_rows_for_other_images_and_other_runs_are_ignored():
 
 # ---- cost -------------------------------------------------------------------
 
-def test_per_image_calls_and_tokens_are_summed():
-    rows = [token_row("classify_tv", prompt=100, candidates=10), token_row("confirm_tv", prompt=200, candidates=20)]
-    entry = make_record(one_tv(), found(), rows)["per_image"]["a.jpg"]
+def test_calls_and_tokens_are_summed_per_image_and_for_the_run_by_kind():
+    rows = [token_row("classify_tv"), token_row("classify_tv", image="b.jpg"), token_row("confirm_tv", prompt=200, candidates=20)]
+    record = make_record(one_tv(), found(), rows)
+    entry = record["per_image"]["a.jpg"]  # b.jpg's call counts for the run but not for a.jpg
     assert entry["gemini_calls"] == 2
     assert entry["tokens"] == {"prompt": 300, "candidates": 30, "total": 330}
-
-
-def test_run_cost_totals_calls_and_tokens_by_kind():
-    rows = [token_row("classify_tv"), token_row("classify_tv", image="b.jpg"), token_row("confirm_tv", prompt=200, candidates=20)]
-    cost = make_record(one_tv(), found(), rows)["cost"]
+    cost = record["cost"]
     assert cost["gemini_calls"] == 3
     assert cost["tokens"] == {"prompt": 400, "candidates": 40, "total": 440}
     assert cost["by_kind"]["classify_tv"] == {"calls": 2, "tokens": 220}

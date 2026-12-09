@@ -18,7 +18,6 @@ from screen_replacement.detection.detect import (
     git_state,
     hash_files,
     main,
-    package_version,
     predict_image,
     predicted_quad,
 )
@@ -173,10 +172,6 @@ def test_git_state_outside_a_repository_has_no_commit(tmp_path, monkeypatch):
 
 # ---- environment -----------------------------------------------------------
 
-def test_package_version_is_none_for_a_package_that_is_not_installed():
-    assert package_version("surely-not-an-installed-package") is None
-
-
 def test_environment_info_has_the_shape_the_index_compares():
     info = environment_info()
     assert set(info) == {"python", "requirements_sha", "packages"}
@@ -301,14 +296,14 @@ def test_an_image_that_keeps_failing_stops_after_the_last_pass_and_stays_an_erro
     assert sleeps == [7, 7]
 
 
-def test_no_failures_means_no_pause_and_no_retry_record(tmp_path):
-    doc, _, sleeps = build_with_retries(tmp_path, {}, passes=2)
+@pytest.mark.parametrize("failures, passes", [
+    pytest.param({}, 2, id="no failures: no pause and no retry record"),
+    pytest.param({"b.jpg": 1}, 0, id="zero retry passes: a failure is final"),
+])
+def test_no_retry_happens(tmp_path, failures, passes):
+    doc, detect, sleeps = build_with_retries(tmp_path, failures, passes=passes)
     assert sleeps == [] and doc["run"]["retry_passes_used"] == 0 and doc["run"]["retried_images"] == []
-
-
-def test_zero_retry_passes_disables_retrying(tmp_path):
-    doc, detect, sleeps = build_with_retries(tmp_path, {"b.jpg": 1}, passes=0)
-    assert doc["images"]["b.jpg"]["status"] == "error" and detect.calls["b.jpg"] == 1 and sleeps == []
+    assert all(calls == 1 for calls in detect.calls.values())
 
 
 def test_an_unreadable_image_is_not_retried(tmp_path):

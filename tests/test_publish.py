@@ -49,12 +49,6 @@ def test_publishing_the_same_run_again_updates_it(tmp_path):
     assert (tmp_path / "site" / run.name / "predictions.json").read_text() == '{"changed": true}'
 
 
-def test_a_file_url_is_accepted(tmp_path):
-    run = make_run(tmp_path / "src")
-    publish(run, f"file://{tmp_path / 'site'}")
-    assert (tmp_path / "site" / run.name / "record.json").exists()
-
-
 def test_an_s3_destination_says_it_is_not_implemented_yet(tmp_path):
     with pytest.raises(NotImplementedError, match="s3"):
         publish(make_run(tmp_path / "src"), "s3://bucket/runs")
@@ -67,7 +61,7 @@ def test_a_run_without_a_record_is_refused(tmp_path):
         publish(empty, tmp_path / "site")
 
 
-def test_main_publishes_a_run(tmp_path, capsys):
+def test_main_publishes_a_run_to_a_file_url(tmp_path, capsys):
     run = make_run(tmp_path / "src")
-    main(["--run-dir", str(run), "--to", str(tmp_path / "site")])
+    main(["--run-dir", str(run), "--to", f"file://{tmp_path / 'site'}"])
     assert (tmp_path / "site" / run.name / "record.json").exists() and run.name in capsys.readouterr().out

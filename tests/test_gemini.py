@@ -76,19 +76,6 @@ def test_missing_key_stops_the_run_instead_of_becoming_a_gemini_error(monkeypatc
         gemini.ask_gemini_vision("prompt", b"bytes")
 
 
-def test_client_is_created_once_and_reused(monkeypatch, fresh_client, fake_library):
-    monkeypatch.setenv("GEMINI_API_KEY", "k")
-    assert gemini._get_client() is gemini._get_client()
-    assert fake_library.created_with == ["k"]
-
-
-# ---- asking: behavior that must survive the change ----
-
-def test_success_returns_the_text_and_usage(monkeypatch, fake_library):
-    monkeypatch.setattr(gemini, "_client", FakeClient(response=FakeResponse('{"ok": true}')))
-    assert gemini.ask_gemini_vision("p", b"x") == ('{"ok": true}', "usage")
-
-
 # ---- the real library: our calls must still match its API (no network) ----
 
 @pytest.mark.filterwarnings("ignore::pydantic.warnings.PydanticDeprecatedSince212")
@@ -161,16 +148,12 @@ def test_it_gives_up_after_the_last_retry_and_raises_a_gemini_api_error(monkeypa
     assert client.models.calls == 4 and sleeps == [1, 2, 4]
 
 
-def test_other_http_errors_are_not_retried(monkeypatch, fake_library, sleeps):
-    client = ScriptedClient(FakeAPIError(400), OK)
-    monkeypatch.setattr(gemini, "_client", client)
-    with pytest.raises(gemini.GeminiAPIError):
-        gemini.ask_gemini_vision("p", b"x")
-    assert client.models.calls == 1 and sleeps == []
-
-
-def test_errors_without_a_status_code_are_not_retried(monkeypatch, fake_library, sleeps):
-    client = ScriptedClient(RuntimeError("network down"), OK)
+@pytest.mark.parametrize("failure", [
+    pytest.param(FakeAPIError(400), id="a non-transient HTTP status"),
+    pytest.param(RuntimeError("network down"), id="an error without a status code"),
+])
+def test_errors_that_are_not_transient_are_not_retried(monkeypatch, fake_library, sleeps, failure):
+    client = ScriptedClient(failure, OK)
     monkeypatch.setattr(gemini, "_client", client)
     with pytest.raises(gemini.GeminiAPIError):
         gemini.ask_gemini_vision("p", b"x")

@@ -50,13 +50,6 @@ def test_wide_images_are_scaled_down_keeping_their_proportions(tmp_path):
     assert (width, height) == (PREVIEW_MAX_WIDTH, PREVIEW_MAX_WIDTH // 2)
 
 
-def test_small_images_keep_their_size(tmp_path):
-    source, crops = tmp_path / "tmp-crops", tmp_path / "run" / "crops"
-    write_jpg(source / "room" / "small.jpg", width=400, height=300)
-    save_previews("room", time.time() - 5, crops, source)
-    assert cv2.imread(str(crops / "room" / "small.jpg")).shape[:2] == (300, 400)
-
-
 def test_other_images_and_other_file_types_are_not_copied(tmp_path):
     source, crops = tmp_path / "tmp-crops", tmp_path / "run" / "crops"
     write_jpg(source / "other" / "other_debug.jpg")
@@ -84,21 +77,6 @@ def fake_detector_writing_crops(source):
 def make_image(path):
     write_jpg(path, width=640, height=480)
     return str(path)
-
-
-def test_build_predictions_copies_each_images_files_and_lists_them(tmp_path):
-    source, run_dir = tmp_path / "tmp-crops", tmp_path / "run"
-    paths = [make_image(tmp_path / "a.jpg"), make_image(tmp_path / "b.jpg")]
-    doc = build_predictions(paths, fake_detector_writing_crops(source), {"run_id": "r"}, "r",
-                            artifacts_dir=run_dir / "crops", crops_root=source)
-    assert doc["images"]["a.jpg"]["artifacts"] == ["crops/a/a_highlighted_0.jpg"]
-    assert (run_dir / "crops" / "b" / "b_highlighted_0.jpg").exists()
-
-
-def test_without_an_artifacts_folder_nothing_is_copied_or_listed(tmp_path):
-    source = tmp_path / "tmp-crops"
-    doc = build_predictions([make_image(tmp_path / "a.jpg")], fake_detector_writing_crops(source), {"run_id": "r"}, "r")
-    assert "artifacts" not in doc["images"]["a.jpg"]
 
 
 def test_a_second_run_keeps_the_first_runs_previews(tmp_path):

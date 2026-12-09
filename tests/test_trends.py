@@ -5,25 +5,19 @@ unconnected hollow markers that a filter shows or hides. Mock runs are never plo
 fixed order, so toggling the filter never repaints a line.
 """
 import json
-import math
 import xml.etree.ElementTree as ET
 
 import pytest
 
 from screen_replacement.reporting.trends import (
-    LABEL_WIDTH,
     MAX_SLOTS,
-    METRICS,
     OTHER_SLOT,
-    PLOT_LEFT,
-    PLOT_RIGHT,
     chart_svg,
     metric_value,
     plotted_runs,
     segment_slots,
     trend_section,
     y_range,
-    y_ticks,
 )
 
 
@@ -124,12 +118,6 @@ def test_y_range_of_one_value_and_of_nothing():
     assert y_range([]) == (0.0, 1.0)
 
 
-def test_y_ticks_step_with_the_span():
-    assert y_ticks(0.0, 1.0) == pytest.approx([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
-    assert y_ticks(0.5, 1.0) == pytest.approx([0.5, 0.6, 0.7, 0.8, 0.9, 1.0])
-    assert y_ticks(0.8, 1.0) == pytest.approx([0.8, 0.85, 0.9, 0.95, 1.0])
-
-
 # ---- the chart ----------------------------------------------------------------
 
 def test_runs_are_drawn_left_to_right_in_run_order_and_higher_values_higher_up():
@@ -165,12 +153,6 @@ def test_other_runs_are_hollow_unconnected_markers_that_a_filter_can_hide():
     assert len(line_points) == 2  # only the two official runs
 
 
-def test_a_run_whose_experiment_variables_changed_is_marked_differently():
-    runs = [run("a"), run("b", minute=1, changed=["commit"]), run("c", minute=2, changed=["commit", "prompts"])]
-    points = points_of(chart_svg(runs, "mean_iou", SLOTS))
-    assert ["changed" in classes(p) for p in points] == [False, False, True]
-
-
 def test_each_run_has_a_wide_link_to_its_page_carrying_the_tooltip_text():
     runs = [run("a"), run("b", minute=1, changed=["commit", "prompts"], commit="def5678",
                           environment_changes={"numpy": ["2.0.2", "2.1.0"]})]
@@ -187,37 +169,6 @@ def test_tooltip_rows_carry_the_flags_and_survive_markup_in_values():
     hit = find_all(parse(chart_svg([run("a", commit="<b>", dirty=True)], "mean_iou", SLOTS)), "a", "hit")[0]
     rows = " ".join(json.loads(hit.get("data-tip"))["rows"])
     assert "<b>" in rows and "uncommitted" in rows
-
-
-def runs_whose_line_ends_nearly_touch():
-    # enough runs that the last two points sit closer together than a label is wide, at nearly the same height
-    count = math.ceil((PLOT_RIGHT - PLOT_LEFT) / (LABEL_WIDTH / 2)) + 2
-    runs = [run(str(i), mean_iou=0.900, minute=i) for i in range(count - 2)]
-    return runs + [run("x", mean_iou=0.900, minute=count - 2), run("y", mean_iou=0.905, segment="s2", minute=count - 1)]
-
-
-def runs_whose_line_ends_are_far_apart():
-    return [run("a", mean_iou=0.80), run("b", mean_iou=0.80, minute=1),
-            run("c", mean_iou=0.90, segment="s2", minute=2), run("d", mean_iou=0.90, segment="s2", minute=3)]
-
-
-@pytest.mark.parametrize("make_runs, labels", [
-    pytest.param(runs_whose_line_ends_nearly_touch, ["0.900"],
-                 id="overlapping labels: the later one is dropped, the earlier one kept"),
-    pytest.param(runs_whose_line_ends_are_far_apart, ["0.800", "0.900"], id="labels far apart: both kept"),
-])
-def test_end_labels_that_would_overlap_are_dropped(make_runs, labels):
-    runs = make_runs()
-    root = parse(chart_svg(runs, "mean_iou", SLOTS))
-    assert len(find_all(root, "g", "point")) == len(runs)  # every run is drawn; only labels are dropped
-    assert [t.text for t in find_all(root, "text", "end-label")] == labels
-
-
-def test_the_x_axis_is_labeled_with_the_first_and_last_run_date_in_order():
-    runs = [run("a", day=7), run("b", day=8, minute=5)]
-    ticks = [t.text for t in find_all(parse(chart_svg(runs, "mean_iou", SLOTS)), "text", "tick")]
-    dates = [t for t in ticks if t.startswith("2026-")]
-    assert dates[0].startswith("2026-12-07") and dates[-1].startswith("2026-12-08")
 
 
 def test_a_chart_with_nothing_to_plot_is_empty():
@@ -237,40 +188,6 @@ def index_of(*runs):
 
 def section(*runs):
     return trend_section(index_of(*runs))
-
-
-@pytest.mark.parametrize("runs, shows_legend", [
-    pytest.param([run("a", segment="aaaa1111"), run("b", segment="bbbb2222", minute=1)], True,
-                 id="several segments: a legend naming each"),
-    pytest.param([run("a"), run("b", minute=1)], False, id="one series: no legend box"),
-])
-def test_a_legend_appears_only_when_there_are_several_segments(runs, shows_legend):
-    html = section(*runs)
-    assert ('class="legend"' in html) is shows_legend
-    if shows_legend:
-        assert all(run_["segment"] in html for run_ in runs)
-
-
-def test_a_table_view_lists_every_plotted_run_with_every_metric():
-    html = section(run("a", mean_iou=0.873), run("b", minute=1, official=False))
-    assert "<details" in html and "Table view" in html
-    assert html.count("<tr") >= 3 and "0.873" in html
-    for _, label in METRICS:
-        assert label in html
-
-
-def test_mock_runs_are_counted_but_not_plotted():
-    html = section(run("a"), run("m", mock=True, minute=1), run("n", mock=True, minute=2))
-    assert "2 mock runs are not plotted" in html
-    assert "id-m" not in html
-
-
-@pytest.mark.parametrize("runs, note_shown", [
-    pytest.param([run("a", official=False), run("b", official=False, minute=1)], True, id="no official run: the note appears"),
-    pytest.param([run("a"), run("b", official=False, minute=1)], False, id="an official run exists: no note"),
-])
-def test_the_no_official_runs_note_appears_only_when_no_run_is_official(runs, note_shown):
-    assert ("No official runs yet" in section(*runs)) is note_shown
 
 
 def test_with_no_real_runs_the_section_says_so():

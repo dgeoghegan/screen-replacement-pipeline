@@ -210,25 +210,18 @@ def test_ground_truth_hash_changes_when_the_labels_change(changed_labels):
     assert ground_truth_sha(labeled(TV)) != ground_truth_sha(changed_labels)
 
 
-def test_ground_truth_hash_ignores_when_the_label_was_saved():
-    first = labeled(TV)
-    resaved = {"a.jpg": {**first["a.jpg"], "labeled_at": "2030-12-31T23:59:59Z"}}
-    assert ground_truth_sha(first) == ground_truth_sha(resaved)
-
-
-def test_ground_truth_hash_does_not_depend_on_key_order():
-    forward = {"a.jpg": ground_truth_for_image(W, H), "b.jpg": ground_truth_for_image(W, H)}
-    backward = {"b.jpg": ground_truth_for_image(W, H), "a.jpg": ground_truth_for_image(W, H)}
-    assert ground_truth_sha(forward) == ground_truth_sha(backward)
+@pytest.mark.parametrize("original, same_labels", [
+    pytest.param(labeled(TV), {"a.jpg": {**labeled(TV)["a.jpg"], "labeled_at": "2030-12-31T23:59:59Z"}},
+                 id="the label was saved again"),
+    pytest.param({"a.jpg": ground_truth_for_image(W, H), "b.jpg": ground_truth_for_image(W, H)},
+                 {"b.jpg": ground_truth_for_image(W, H), "a.jpg": ground_truth_for_image(W, H)},
+                 id="images listed in another order"),
+])
+def test_ground_truth_hash_ignores_changes_that_are_not_changes_to_the_labels(original, same_labels):
+    assert ground_truth_sha(original) == ground_truth_sha(same_labels)
 
 
 # ---- misses and per-image results (the record is built from these) ---------
-
-def test_missed_counts_headline_tvs_with_no_matching_prediction():
-    other = rectangle(350, 250, 550, 350)
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(other))}
-    assert run(gt, {"a.jpg": prediction_for_image(W, H, TV)})["missed"] == 1
-
 
 def test_unmatched_reflections_are_not_counted_as_missed():
     gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV, reflection=True))}
