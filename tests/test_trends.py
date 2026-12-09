@@ -71,21 +71,18 @@ SLOTS = {"s1": 1, "s2": 2}
 
 # ---- values ------------------------------------------------------------------
 
-def test_mean_iou_is_read_from_the_headline():
-    assert metric_value(run("a", mean_iou=0.873), "mean_iou") == 0.873
+NO_TVS = dict(tvs=0, mean_iou=None, success={})
 
 
-def test_a_success_rate_is_the_count_over_the_labeled_tvs():
-    assert metric_value(run("a", tvs=4, success={"0.9": 3}), "success@0.9") == 0.75
-
-
-def test_a_missing_threshold_counts_as_zero_successes():
-    assert metric_value(run("a", tvs=4, success={}), "success@0.9") == 0.0
-
-
-def test_a_run_with_no_labeled_tvs_has_no_value():
-    assert metric_value(run("a", tvs=0, mean_iou=None, success={}), "mean_iou") is None
-    assert metric_value(run("a", tvs=0, mean_iou=None, success={}), "success@0.5") is None
+@pytest.mark.parametrize("a_run, metric, expected", [
+    pytest.param(run("a", mean_iou=0.873), "mean_iou", 0.873, id="mean IoU is read from the headline"),
+    pytest.param(run("a", tvs=4, success={"0.9": 3}), "success@0.9", 0.75, id="a success rate is count / labeled TVs"),
+    pytest.param(run("a", tvs=4, success={}), "success@0.9", 0.0, id="a missing threshold counts as zero successes"),
+    pytest.param(run("a", **NO_TVS), "mean_iou", None, id="no labeled TVs: no mean IoU"),
+    pytest.param(run("a", **NO_TVS), "success@0.5", None, id="no labeled TVs: no success rate"),
+])
+def test_metric_value(a_run, metric, expected):
+    assert metric_value(a_run, metric) == expected
 
 
 # ---- which runs, which colors -------------------------------------------------
@@ -96,14 +93,12 @@ def test_mock_runs_are_not_plotted_and_the_rest_keep_their_order():
     assert [r["folder"] for r in plotted_runs(index)] == ["a", "b"]
 
 
-def test_segments_get_slots_in_order_of_first_appearance():
-    runs = [run("a", segment="x"), run("b", segment="y"), run("c", segment="x")]
+@pytest.mark.parametrize("runs", [
+    pytest.param([run("a", segment="x"), run("b", segment="y"), run("c", segment="x")], id="in order of first appearance"),
+    pytest.param([run("a", segment="x"), run("b", segment="y", official=False)], id="whether or not a run is official"),
+])
+def test_segments_get_slots_in_order_of_first_appearance(runs):
     assert segment_slots(runs) == {"x": 1, "y": 2}
-
-
-def test_slots_do_not_depend_on_whether_a_run_is_official():
-    only_unofficial_second = [run("a", segment="x"), run("b", segment="y", official=False)]
-    assert segment_slots(only_unofficial_second) == {"x": 1, "y": 2}
 
 
 def test_segments_past_the_palette_share_the_other_slot():
@@ -115,13 +110,13 @@ def test_segments_past_the_palette_share_the_other_slot():
 
 # ---- scales -------------------------------------------------------------------
 
-def test_y_range_pads_the_data_and_stays_within_zero_and_one():
-    lo, hi = y_range([0.80, 0.95])
-    assert lo == pytest.approx(0.70) and hi == pytest.approx(1.0)
-
-
-def test_y_range_has_a_minimum_span_so_noise_is_not_exaggerated():
-    lo, hi = y_range([0.90, 0.91])
+@pytest.mark.parametrize("values", [
+    pytest.param([0.80, 0.95], id="data spanning 0.15 is padded"),
+    pytest.param([0.90, 0.91], id="data spanning 0.01 gets the minimum span, so noise is not exaggerated"),
+])
+def test_y_range_pads_the_data_never_narrower_than_the_minimum_span_and_within_zero_and_one(values):
+    lo, hi = y_range(values)
+    assert (lo, hi) == (pytest.approx(0.70), pytest.approx(1.0))
     assert hi - lo >= 0.3 - 1e-9 and 0 <= lo and hi <= 1.0
 
 
@@ -212,20 +207,28 @@ def test_the_end_of_each_line_is_labeled_with_its_value():
     assert [t.text for t in labels] == ["0.910"]
 
 
-def test_an_end_label_that_would_overlap_an_earlier_one_is_dropped_and_the_earlier_one_kept():
+def runs_whose_line_ends_nearly_touch():
     # enough runs that the last two points sit closer together than a label is wide, at nearly the same height
     count = math.ceil((PLOT_RIGHT - PLOT_LEFT) / (LABEL_WIDTH / 2)) + 2
     runs = [run(str(i), mean_iou=0.900, minute=i) for i in range(count - 2)]
-    runs += [run("x", mean_iou=0.900, minute=count - 2), run("y", mean_iou=0.905, segment="s2", minute=count - 1)]
-    root = parse(chart_svg(runs, "mean_iou", SLOTS))
-    assert len(find_all(root, "g", "point")) == count  # the second line's end point is drawn
-    assert [t.text for t in find_all(root, "text", "end-label")] == ["0.900"]  # its label is the one dropped
+    return runs + [run("x", mean_iou=0.900, minute=count - 2), run("y", mean_iou=0.905, segment="s2", minute=count - 1)]
 
 
-def test_end_labels_of_lines_that_end_far_apart_are_both_kept():
-    runs = [run("a", mean_iou=0.80), run("b", mean_iou=0.80, minute=1),
+def runs_whose_line_ends_are_far_apart():
+    return [run("a", mean_iou=0.80), run("b", mean_iou=0.80, minute=1),
             run("c", mean_iou=0.90, segment="s2", minute=2), run("d", mean_iou=0.90, segment="s2", minute=3)]
-    assert len(find_all(parse(chart_svg(runs, "mean_iou", SLOTS)), "text", "end-label")) == 2
+
+
+@pytest.mark.parametrize("make_runs, labels", [
+    pytest.param(runs_whose_line_ends_nearly_touch, ["0.900"],
+                 id="overlapping labels: the later one is dropped, the earlier one kept"),
+    pytest.param(runs_whose_line_ends_are_far_apart, ["0.800", "0.900"], id="labels far apart: both kept"),
+])
+def test_end_labels_that_would_overlap_are_dropped(make_runs, labels):
+    runs = make_runs()
+    root = parse(chart_svg(runs, "mean_iou", SLOTS))
+    assert len(find_all(root, "g", "point")) == len(runs)  # every run is drawn; only labels are dropped
+    assert [t.text for t in find_all(root, "text", "end-label")] == labels
 
 
 def test_the_x_axis_is_labeled_with_the_first_and_last_run_date_in_order():
@@ -262,13 +265,16 @@ def test_one_filter_row_chooses_the_metric_and_whether_to_show_non_official_runs
     assert html.index('<input type="radio" name="metric"') < html.index("<svg")
 
 
-def test_a_legend_names_each_segment_when_there_are_several():
-    html = section(run("a", segment="aaaa1111"), run("b", segment="bbbb2222", minute=1))
-    assert "aaaa1111" in html and "bbbb2222" in html and 'class="legend"' in html
-
-
-def test_a_single_series_gets_no_legend_box():
-    assert 'class="legend"' not in section(run("a"), run("b", minute=1))
+@pytest.mark.parametrize("runs, shows_legend", [
+    pytest.param([run("a", segment="aaaa1111"), run("b", segment="bbbb2222", minute=1)], True,
+                 id="several segments: a legend naming each"),
+    pytest.param([run("a"), run("b", minute=1)], False, id="one series: no legend box"),
+])
+def test_a_legend_appears_only_when_there_are_several_segments(runs, shows_legend):
+    html = section(*runs)
+    assert ('class="legend"' in html) is shows_legend
+    if shows_legend:
+        assert all(run_["segment"] in html for run_ in runs)
 
 
 def test_a_note_explains_the_changed_marker():
@@ -289,13 +295,12 @@ def test_mock_runs_are_counted_but_not_plotted():
     assert "id-m" not in html
 
 
-def test_when_no_run_is_official_the_section_says_how_to_see_the_others():
-    html = section(run("a", official=False), run("b", official=False, minute=1))
-    assert "No official runs yet" in html and "Show non-official runs" in html
-
-
-def test_the_no_official_runs_note_is_absent_when_there_are_official_runs():
-    assert "No official runs yet" not in section(run("a"), run("b", official=False, minute=1))
+@pytest.mark.parametrize("runs, note_shown", [
+    pytest.param([run("a", official=False), run("b", official=False, minute=1)], True, id="no official run: the note appears"),
+    pytest.param([run("a"), run("b", official=False, minute=1)], False, id="an official run exists: no note"),
+])
+def test_the_no_official_runs_note_appears_only_when_no_run_is_official(runs, note_shown):
+    assert ("No official runs yet" in section(*runs)) is note_shown
 
 
 def test_with_no_real_runs_the_section_says_so():

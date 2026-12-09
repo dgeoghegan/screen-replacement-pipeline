@@ -129,26 +129,21 @@ def route_of(rows, pred_images=None):
     return make_record(one_tv(), pred_images or found(), rows)["per_image"]["a.jpg"]["route"]
 
 
-def test_yolo_box_with_an_opencv_quad_is_the_plain_route():
-    route = route_of([token_row("classify_tv"), token_row("confirm_tv")])
-    assert route == {"bbox_source": "yolo", "quad_source": "cv2", "tries": 1, "retries": 0, "confirm_calls": 1}
-
-
-def test_a_refine_call_on_the_first_try_means_the_quad_came_from_gemini():
-    route = route_of([token_row("classify_tv"), token_row("refine_tv"), token_row("confirm_tv")])
-    assert route["quad_source"] == "gemini"
-
-
-def test_a_detect_fallback_call_means_yolo_found_nothing():
-    route = route_of([token_row("detect_tv_fallback"), token_row("classify_tv"), token_row("confirm_tv")])
-    assert route["bbox_source"] == "gemini_fallback"
-
-
-def test_a_refine_call_among_several_tries_leaves_the_quad_source_unclear():
-    rows = [token_row("classify_tv"), token_row("refine_tv"), token_row("confirm_tv"),
-            token_row("classify_tv"), token_row("confirm_tv")]
-    route = route_of(rows)
-    assert (route["quad_source"], route["tries"], route["retries"]) == ("unclear", 2, 1)
+@pytest.mark.parametrize("calls, expected", [
+    pytest.param(["classify_tv", "confirm_tv"],
+                 {"bbox_source": "yolo", "quad_source": "cv2", "tries": 1, "retries": 0, "confirm_calls": 1},
+                 id="a YOLO box and an OpenCV quad: the plain route"),
+    pytest.param(["classify_tv", "refine_tv", "confirm_tv"], {"quad_source": "gemini"},
+                 id="a refine call on the first try: the quad came from Gemini"),
+    pytest.param(["detect_tv_fallback", "classify_tv", "confirm_tv"], {"bbox_source": "gemini_fallback"},
+                 id="a detect fallback call: YOLO found nothing"),
+    pytest.param(["classify_tv", "refine_tv", "confirm_tv", "classify_tv", "confirm_tv"],
+                 {"quad_source": "unclear", "tries": 2, "retries": 1},
+                 id="a refine call among several tries: unclear"),
+])
+def test_route_derived_from_the_gemini_calls_made_for_an_image(calls, expected):
+    route = route_of([token_row(kind) for kind in calls])
+    assert {key: route[key] for key in expected} == expected
 
 
 def test_quad_source_is_null_when_no_tv_was_predicted():

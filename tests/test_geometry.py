@@ -8,26 +8,18 @@ W, H = 600, 400
 TV = rectangle(100, 100, 300, 200)  # 200 x 100
 
 
-def test_visible_iou_identical():
-    assert visible_iou(TV, TV, W, H) == pytest.approx(1.0)
+TRAPEZOID = [[100, 100], [300, 120], [300, 200], [100, 220]]
 
 
-def test_visible_iou_identical_non_rectangle():
-    trapezoid = [[100, 100], [300, 120], [300, 200], [100, 220]]
-    assert visible_iou(trapezoid, trapezoid, W, H) == pytest.approx(1.0)
-
-
-def test_visible_iou_shifted():
-    k = 20
-    assert visible_iou(TV, rectangle(100 + k, 100, 300 + k, 200), W, H) == pytest.approx((200 - k) / (200 + k))
-
-
-def test_visible_iou_scaled():
-    assert visible_iou(TV, rectangle(80, 90, 320, 210), W, H) == pytest.approx(1 / 1.44)
-
-
-def test_visible_iou_disjoint():
-    assert visible_iou(TV, rectangle(400, 300, 500, 380), W, H) == 0.0
+@pytest.mark.parametrize("a, b, expected", [
+    pytest.param(TV, TV, 1.0, id="identical rectangle"),
+    pytest.param(TRAPEZOID, TRAPEZOID, 1.0, id="identical trapezoid"),
+    pytest.param(TV, rectangle(120, 100, 320, 200), 180 / 220, id="shifted 20px: (200-20)/(200+20)"),
+    pytest.param(TV, rectangle(80, 90, 320, 210), 1 / 1.44, id="contained in a 1.2x box"),
+    pytest.param(TV, rectangle(400, 300, 500, 380), 0.0, id="disjoint"),
+])
+def test_visible_iou_of_known_shapes(a, b, expected):
+    assert visible_iou(a, b, W, H) == pytest.approx(expected)
 
 
 def test_visible_iou_ignores_area_outside_the_image():

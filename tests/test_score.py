@@ -199,23 +199,14 @@ def labeled(*quads):
     return {"a.jpg": ground_truth_for_image(W, H, *[ground_truth_tv(q) for q in quads])}
 
 
-def test_ground_truth_hash_changes_when_a_corner_moves():
-    assert ground_truth_sha(labeled(TV)) != ground_truth_sha(labeled(rectangle(101, 100, 300, 200)))
-
-
-def test_ground_truth_hash_changes_when_a_flag_changes():
-    plain = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV))}
-    occluded = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV, occluded=True))}
-    assert ground_truth_sha(plain) != ground_truth_sha(occluded)
-
-
-def test_ground_truth_hash_changes_when_an_image_is_added():
-    both = {**labeled(TV), "b.jpg": ground_truth_for_image(W, H)}
-    assert ground_truth_sha(labeled(TV)) != ground_truth_sha(both)
-
-
-def test_ground_truth_hash_changes_when_an_image_is_skipped():
-    assert ground_truth_sha(labeled(TV)) != ground_truth_sha({"a.jpg": ground_truth_for_skipped_image(W, H)})
+@pytest.mark.parametrize("changed_labels", [
+    pytest.param(labeled(rectangle(101, 100, 300, 200)), id="a corner moves"),
+    pytest.param({"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV, occluded=True))}, id="a flag changes"),
+    pytest.param({**labeled(TV), "b.jpg": ground_truth_for_image(W, H)}, id="an image is added"),
+    pytest.param({"a.jpg": ground_truth_for_skipped_image(W, H)}, id="an image is skipped"),
+])
+def test_ground_truth_hash_changes_when_the_labels_change(changed_labels):
+    assert ground_truth_sha(labeled(TV)) != ground_truth_sha(changed_labels)
 
 
 def test_ground_truth_hash_ignores_when_the_label_was_saved():

@@ -46,16 +46,13 @@ def detector_raising(error):
 
 # ---- predicted_quad --------------------------------------------------------
 
-def test_quad_in_canonical_order_becomes_floats():
-    assert predicted_quad([TL, TR, BR, BL]) == [[100.0, 100.0], [300.0, 100.0], [300.0, 200.0], [100.0, 200.0]]
-
-
-def test_counterclockwise_quad_from_the_gemini_fallback_is_reordered():
-    assert predicted_quad([TL, BL, BR, TR]) == predicted_quad([TL, TR, BR, BL])
-
-
-def test_shuffled_quad_is_reordered():
-    assert predicted_quad([BR, TL, BL, TR]) == predicted_quad([TL, TR, BR, BL])
+@pytest.mark.parametrize("corners", [
+    pytest.param([TL, TR, BR, BL], id="already TL, TR, BR, BL"),
+    pytest.param([TL, BL, BR, TR], id="counterclockwise, as the Gemini fallback returns it"),
+    pytest.param([BR, TL, BL, TR], id="shuffled"),
+])
+def test_quad_corners_come_out_as_floats_ordered_tl_tr_br_bl(corners):
+    assert predicted_quad(corners) == [[100.0, 100.0], [300.0, 100.0], [300.0, 200.0], [100.0, 200.0]]
 
 
 def test_quad_values_are_rounded_to_two_decimals():
@@ -64,25 +61,23 @@ def test_quad_values_are_rounded_to_two_decimals():
 
 # ---- predict_image ---------------------------------------------------------
 
-def test_detector_fields_are_passed_through_for_later_analysis(tmp_path):
-    bbox = {"x1": 50, "y1": 60, "x2": 350, "y2": 260}
-    detect = detector_returning({"quad": [TL, TR, BR, BL], "bbox": bbox, "tv_confidence": 0.85,
-                                 "reasoning": "YOLO conf=0.85", "confirm_confidence": 0.99})
+BBOX = {"x1": 50, "y1": 60, "x2": 350, "y2": 260}
+
+
+@pytest.mark.parametrize("detection, expected", [
+    pytest.param({"bbox": BBOX, "tv_confidence": 0.85, "reasoning": "YOLO conf=0.85", "confirm_confidence": 0.99},
+                 {"bbox": BBOX, "detector_confidence": 0.85, "reasoning": "YOLO conf=0.85", "confidence": 0.99},
+                 id="every field is passed through; the confirm confidence is the confidence"),
+    pytest.param({}, {"bbox": None, "detector_confidence": None, "reasoning": None, "confidence": None},
+                 id="missing fields are recorded as null"),
+    pytest.param({"tv_confidence": 0.8},
+                 {"bbox": None, "detector_confidence": 0.8, "reasoning": None, "confidence": 0.8},
+                 id="without a confirm confidence, the detector confidence is the confidence"),
+])
+def test_detector_fields_become_the_predicted_tvs_fields(tmp_path, detection, expected):
+    detect = detector_returning({"quad": [TL, TR, BR, BL], **detection})
     tv = predict_image(write_image(tmp_path / "a.jpg"), detect, run_id="r")["tvs"][0]
-    assert (tv["bbox"], tv["detector_confidence"], tv["reasoning"]) == (bbox, 0.85, "YOLO conf=0.85")
-    assert tv["confidence"] == 0.99
-
-
-def test_missing_detector_fields_are_recorded_as_null(tmp_path):
-    detect = detector_returning({"quad": [TL, TR, BR, BL]})
-    tv = predict_image(write_image(tmp_path / "a.jpg"), detect, run_id="r")["tvs"][0]
-    assert (tv["bbox"], tv["detector_confidence"], tv["reasoning"], tv["confidence"]) == (None, None, None, None)
-
-
-def test_confidence_falls_back_to_the_detector_confidence(tmp_path):
-    path = write_image(tmp_path / "a.jpg")
-    detect = detector_returning({"quad": [TL, TR, BR, BL], "tv_confidence": 0.8})
-    assert predict_image(path, detect, run_id="r")["tvs"][0]["confidence"] == 0.8
+    assert {key: tv[key] for key in expected} == expected
 
 
 def test_no_detections_is_an_ok_image_with_no_tvs(tmp_path):
@@ -302,15 +297,11 @@ def build_with_retries(tmp_path, failures, passes, pause=7):
     return doc, detect, sleeps
 
 
-def test_an_image_that_failed_is_retried_after_the_rest_have_run(tmp_path):
+def test_an_image_that_failed_is_retried_after_the_rest_have_run_and_the_others_are_not_run_again(tmp_path):
     doc, detect, sleeps = build_with_retries(tmp_path, {"b.jpg": 1}, passes=2)
     assert doc["images"]["b.jpg"]["status"] == "ok" and len(doc["images"]["b.jpg"]["tvs"]) == 1
     assert (doc["run"]["retried_images"], doc["run"]["retry_passes_used"]) == (["b.jpg"], 1)
     assert sleeps == [7]
-
-
-def test_images_that_succeeded_are_not_run_again(tmp_path):
-    _, detect, _ = build_with_retries(tmp_path, {"b.jpg": 1}, passes=2)
     assert (detect.calls["a.jpg"], detect.calls["b.jpg"]) == (1, 2)
 
 

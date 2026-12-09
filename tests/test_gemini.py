@@ -20,13 +20,10 @@ def run_python_without_api_key(code):
 
 # ---- importing is cheap (a subprocess, so imports earlier in the test session cannot hide a problem) ----
 
-def test_importing_needs_no_api_key():
-    assert run_python_without_api_key("import screen_replacement.llm.gemini").returncode == 0
-
-
-def test_importing_does_not_load_the_google_library():
+def test_importing_needs_no_api_key_and_does_not_load_the_google_library():
     result = run_python_without_api_key(
         "import sys, screen_replacement.llm.gemini; print('google.genai' in sys.modules)")
+    assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "False"
 
 
@@ -145,18 +142,15 @@ def sleeps(monkeypatch):
 OK = FakeResponse('{"ok": true}')
 
 
-def test_a_transient_error_is_retried_after_a_pause(monkeypatch, fake_library, sleeps):
-    client = ScriptedClient(FakeAPIError(503), OK)
+@pytest.mark.parametrize("status", [
+    pytest.param(503, id="503 overloaded"),
+    pytest.param(429, id="429 rate limited"),
+])
+def test_a_transient_error_is_retried_after_a_pause(monkeypatch, fake_library, sleeps, status):
+    client = ScriptedClient(FakeAPIError(status), OK)
     monkeypatch.setattr(gemini, "_client", client)
     assert gemini.ask_gemini_vision("p", b"x")[0] == '{"ok": true}'
     assert client.models.calls == 2 and sleeps == [1]
-
-
-def test_rate_limiting_is_retried_too(monkeypatch, fake_library, sleeps):
-    client = ScriptedClient(FakeAPIError(429), OK)
-    monkeypatch.setattr(gemini, "_client", client)
-    gemini.ask_gemini_vision("p", b"x")
-    assert client.models.calls == 2
 
 
 def test_it_gives_up_after_the_last_retry_and_raises_a_gemini_api_error(monkeypatch, fake_library, sleeps):

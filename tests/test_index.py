@@ -82,27 +82,20 @@ def test_a_missing_root_is_an_error(tmp_path):
 
 # ---- folders that are not usable runs ---------------------------------------
 
-def test_a_folder_without_a_record_is_skipped_and_reported(tmp_path):
-    write_run(tmp_path, "good")
-    (tmp_path / "half").mkdir()
-    index = build_index(tmp_path)
-    assert [r["folder"] for r in index["runs"]] == ["good"]
-    assert index["skipped"] == [{"folder": "half", "reason": "no record.json"}]
-
-
-def test_an_unreadable_record_is_skipped_and_reported(tmp_path):
+@pytest.mark.parametrize("record_text, reason", [
+    pytest.param(None, "no record.json", id="no record.json yet (a half-finished run)"),
+    pytest.param('{"run": ', "JSON", id="a record that is not valid JSON"),
+    pytest.param(json.dumps({"schema_version": 1, "run": {"run_id": "x"}}), "scoring",
+                 id="a record missing required sections"),
+])
+def test_an_unusable_folder_is_skipped_and_reported_with_its_reason(tmp_path, record_text, reason):
     write_run(tmp_path, "good")
     (tmp_path / "bad").mkdir()
-    (tmp_path / "bad" / "record.json").write_text('{"run": ')
+    if record_text is not None:
+        (tmp_path / "bad" / "record.json").write_text(record_text)
     index = build_index(tmp_path)
-    assert [s["folder"] for s in index["skipped"]] == ["bad"] and "JSON" in index["skipped"][0]["reason"]
-
-
-def test_a_record_missing_required_sections_is_skipped_and_reported(tmp_path):
-    (tmp_path / "old").mkdir()
-    (tmp_path / "old" / "record.json").write_text(json.dumps({"schema_version": 1, "run": {"run_id": "x"}}))
-    skipped = build_index(tmp_path)["skipped"]
-    assert skipped[0]["folder"] == "old" and "scoring" in skipped[0]["reason"]
+    assert [r["folder"] for r in index["runs"]] == ["good"]
+    assert [s["folder"] for s in index["skipped"]] == ["bad"] and reason in index["skipped"][0]["reason"]
 
 
 # ---- segments: the instrument fields ----------------------------------------

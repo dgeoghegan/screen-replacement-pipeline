@@ -6,8 +6,10 @@ python -m http.server, or copied to a bucket unchanged.
 import json
 import re
 
-from screen_replacement.reporting.index import build_index
+import pytest
 from helpers import assert_no_external_resources
+
+from screen_replacement.reporting.index import build_index
 
 from screen_replacement.reporting.site import (
     build_site,
@@ -94,15 +96,15 @@ def test_run_page_shows_each_image_with_its_own_iou_and_route():
     assert "IoU 0.321" in section and "YOLO box" in section and "OpenCV quad" in section
 
 
-def test_gemini_routes_are_described():
-    route = {"bbox_source": "gemini_fallback", "quad_source": "gemini", "tries": 1, "retries": 0, "confirm_calls": 1}
+@pytest.mark.parametrize("route, phrases", [
+    pytest.param({"bbox_source": "gemini_fallback", "quad_source": "gemini", "tries": 1, "retries": 0,
+                  "confirm_calls": 1}, ("Gemini box", "Gemini quad"), id="Gemini found the box and drew the quad"),
+    pytest.param(None, ("route unknown",), id="no route recorded (mock run or no token log)"),
+])
+def test_the_route_is_described_in_the_images_section(route, phrases):
     page = render_run_page(record_for({"room.jpg": {"route": route}}), predictions_for({}))
-    assert "Gemini box" in page and "Gemini quad" in page
-
-
-def test_an_image_without_a_route_says_so():
-    page = render_run_page(record_for({"room.jpg": {"route": None}}), predictions_for({}))
-    assert "route unknown" in page
+    section = section_of(page, "room.jpg")
+    assert all(phrase in section for phrase in phrases)
 
 
 def test_each_kept_image_is_a_lazy_thumbnail_that_can_be_expanded():
@@ -197,18 +199,12 @@ def test_each_run_row_says_what_changed_since_the_previous_run(tmp_path):
     assert [changed_cell(row_of(page, folder)) for folder in "abc"] == ["first in its segment", "commit", "nothing"]
 
 
-def test_the_badges_are_explained_in_a_legend_and_in_tooltips(tmp_path):
+def test_the_runs_page_explains_its_badges_and_columns(tmp_path):
     page = render_index_page(index_with(tmp_path, ("a", {"mock": True, "git_dirty": True})))
-    for badge in ("official", "mock", "uncommitted", "incomplete"):
-        assert re.search(rf"<dt>{badge}</dt><dd>[^<]+</dd>", page)
-    assert re.search(r'class="flag mock" title="[^"]+"', page)
+    for term in ("official", "mock", "uncommitted", "incomplete", "Segment", "Changed since previous run"):
+        assert re.search(rf"<dt>{re.escape(term)}</dt><dd>[^<]+</dd>", page), f"the legend does not explain {term}"
+    assert re.search(r'class="flag mock" title="[^"]+"', page)  # and each badge carries its meaning as a tooltip
     assert re.search(r'class="flag uncommitted" title="[^"]+"', page)
-
-
-def test_the_segment_and_changes_columns_are_explained_in_the_legend(tmp_path):
-    page = render_index_page(index_with(tmp_path, ("a", {})))
-    for column in ("Segment", "Changed since previous run"):
-        assert re.search(rf"<dt>{column}</dt><dd>[^<]+</dd>", page)
 
 
 def test_runs_page_shows_the_trend_charts_above_the_table(tmp_path):
