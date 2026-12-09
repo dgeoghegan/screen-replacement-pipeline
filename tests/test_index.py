@@ -144,20 +144,19 @@ def test_the_first_run_of_a_segment_has_no_previous_run(tmp_path):
     assert runs_by_folder(tmp_path)["a"]["changed_since_previous"] is None
 
 
-def test_an_identical_follow_up_run_changed_nothing(tmp_path):
-    write_run(tmp_path, "a", started_at=stamp(1))
-    write_run(tmp_path, "b", started_at=stamp(2))
-    assert runs_by_folder(tmp_path)["b"]["changed_since_previous"] == []
-
-
-@pytest.mark.parametrize("field, value, expected", [
-    ("commit", "c2", "commit"), ("prompts_sha", "p2", "prompts"), ("weights_sha", "w2", "weights"),
-    ("detector", "other", "detector"), ("params", {"yolo_confidence": 0.5}, "params"),
+@pytest.mark.parametrize("changes, expected", [
+    pytest.param({}, [], id="nothing changed"),
+    pytest.param({"commit": "c2"}, ["commit"], id="commit"),
+    pytest.param({"prompts_sha": "p2"}, ["prompts"], id="prompts"),
+    pytest.param({"weights_sha": "w2"}, ["weights"], id="weights"),
+    pytest.param({"detector": "other"}, ["detector"], id="detector"),
+    pytest.param({"params": {"yolo_confidence": 0.5}}, ["params"], id="parameters"),
+    pytest.param({"commit": "c2", "prompts_sha": "p2"}, ["commit", "prompts"], id="several, in a fixed order"),
 ])
-def test_each_subject_change_is_named(tmp_path, field, value, expected):
+def test_what_changed_since_the_previous_run_is_named(tmp_path, changes, expected):
     write_run(tmp_path, "a", started_at=stamp(1))
-    write_run(tmp_path, "b", started_at=stamp(2), **{field: value})
-    assert runs_by_folder(tmp_path)["b"]["changed_since_previous"] == [expected]
+    write_run(tmp_path, "b", started_at=stamp(2), **changes)
+    assert runs_by_folder(tmp_path)["b"]["changed_since_previous"] == expected
 
 
 def test_a_library_upgrade_is_reported_with_the_old_and_new_versions(tmp_path):
@@ -167,12 +166,6 @@ def test_a_library_upgrade_is_reported_with_the_old_and_new_versions(tmp_path):
     run = runs_by_folder(tmp_path)["b"]
     assert run["changed_since_previous"] == ["environment"]
     assert run["environment_changes"] == {"requirements_sha": ["r1", "r2"], "numpy": ["2.0.2", "2.1.0"]}
-
-
-def test_several_changes_are_all_listed(tmp_path):
-    write_run(tmp_path, "a", started_at=stamp(1))
-    write_run(tmp_path, "b", started_at=stamp(2), commit="c2", prompts_sha="p2")
-    assert runs_by_folder(tmp_path)["b"]["changed_since_previous"] == ["commit", "prompts"]
 
 
 def test_the_previous_run_is_the_previous_one_in_the_same_segment(tmp_path):
@@ -190,32 +183,27 @@ def test_a_clean_complete_real_run_is_official(tmp_path):
     assert (run["complete"], run["official"]) == (True, True)
 
 
-@pytest.mark.parametrize("changes", [{"dirty": True}, {"mock": True}, {"errors": 1}])
-def test_dirty_mock_and_incomplete_runs_are_not_official(tmp_path, changes):
+@pytest.mark.parametrize("changes, complete", [
+    pytest.param({"dirty": True}, True, id="uncommitted code"),
+    pytest.param({"mock": True}, True, id="mock run"),
+    pytest.param({"errors": 2}, False, id="images with errors: also incomplete"),
+])
+def test_dirty_mock_and_incomplete_runs_are_not_official(tmp_path, changes, complete):
     write_run(tmp_path, "a", **changes)
-    assert runs_by_folder(tmp_path)["a"]["official"] is False
-
-
-def test_a_run_with_errors_is_incomplete(tmp_path):
-    write_run(tmp_path, "a", errors=2)
-    assert runs_by_folder(tmp_path)["a"]["complete"] is False
+    run = runs_by_folder(tmp_path)["a"]
+    assert run["official"] is False and run["complete"] is complete
 
 
 # ---- duplicates --------------------------------------------------------------
 
-def test_two_folders_with_the_same_run_id_are_both_kept_and_flagged(tmp_path):
+def test_two_folders_with_the_same_run_id_are_both_kept_and_flagged_and_other_runs_are_not(tmp_path):
     write_run(tmp_path, "a", run_id="same", started_at=stamp(1))
     write_run(tmp_path, "a-copy", run_id="same", started_at=stamp(2))
+    write_run(tmp_path, "unique", run_id="other", started_at=stamp(3))
     index = build_index(tmp_path)
-    assert len(index["runs"]) == 2 and all(r["duplicate_run_id"] for r in index["runs"])
+    assert {r["folder"] for r in index["runs"] if r["duplicate_run_id"]} == {"a", "a-copy"}
+    assert len(index["runs"]) == 3 and len(index["warnings"]) == 1
     assert "same" in index["warnings"][0] and "a-copy" in index["warnings"][0]
-
-
-def test_unique_run_ids_are_not_flagged(tmp_path):
-    write_run(tmp_path, "a", run_id="r1")
-    write_run(tmp_path, "b", run_id="r2", started_at=stamp(1))
-    index = build_index(tmp_path)
-    assert not any(r["duplicate_run_id"] for r in index["runs"]) and index["warnings"] == []
 
 
 # ---- writing the index -------------------------------------------------------
@@ -229,14 +217,15 @@ def test_write_index_creates_a_sorted_json_file_at_the_root(tmp_path):
     assert "generated_at" in json.loads(text)
 
 
-def test_main_builds_the_index_for_the_given_root(tmp_path, capsys):
+@pytest.mark.parametrize("root_comes_from_the_setting", [
+    pytest.param(False, id="--root given"),
+    pytest.param(True, id="no --root: the results root setting"),
+])
+def test_main_builds_the_index(tmp_path, monkeypatch, capsys, root_comes_from_the_setting):
     write_run(tmp_path, "a")
-    main(["--root", str(tmp_path)])
+    if root_comes_from_the_setting:
+        monkeypatch.setenv(RESULTS_ENV, str(tmp_path))
+        main([])
+    else:
+        main(["--root", str(tmp_path)])
     assert (tmp_path / "index.json").exists() and "1 run" in capsys.readouterr().out
-
-
-def test_main_defaults_to_the_results_root_setting(tmp_path, monkeypatch):
-    write_run(tmp_path, "a")
-    monkeypatch.setenv(RESULTS_ENV, str(tmp_path))
-    main([])
-    assert (tmp_path / "index.json").exists()

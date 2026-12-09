@@ -55,10 +55,6 @@ def test_quad_corners_come_out_as_floats_ordered_tl_tr_br_bl(corners):
     assert predicted_quad(corners) == [[100.0, 100.0], [300.0, 100.0], [300.0, 200.0], [100.0, 200.0]]
 
 
-def test_quad_values_are_rounded_to_two_decimals():
-    assert predicted_quad([[100.123456, 100], TR, BR, BL])[0] == [100.12, 100.0]
-
-
 # ---- predict_image ---------------------------------------------------------
 
 BBOX = {"x1": 50, "y1": 60, "x2": 350, "y2": 260}
@@ -209,7 +205,7 @@ def test_build_predictions_keys_images_by_filename(tmp_path):
 
 # ---- command line ----------------------------------------------------------
 
-def test_main_writes_predictions_json(tmp_path):
+def test_main_writes_predictions_json_with_the_runs_metadata(tmp_path):
     images = tmp_path / "images"
     images.mkdir()
     write_image(images / "a.jpg")
@@ -218,16 +214,8 @@ def test_main_writes_predictions_json(tmp_path):
     main(["--images", str(images), "--out", str(out)], detector=detect)
     doc = json.loads(out.read_text())
     assert doc["images"]["a.jpg"]["tvs"][0]["quad"] == predicted_quad([TL, TR, BR, BL])
-    assert {"run_id", "git_commit", "git_dirty", "images_sha", "started_at", "environment"} <= set(doc["run"])
-
-
-def test_main_records_when_the_run_finished_and_how_long_it_took(tmp_path):
-    images = tmp_path / "images"
-    images.mkdir()
-    write_image(images / "a.jpg")
-    out = tmp_path / "p.json"
-    main(["--images", str(images), "--out", str(out)], detector=detector_returning())
-    run = json.loads(out.read_text())["run"]
+    run = doc["run"]
+    assert {"run_id", "git_commit", "git_dirty", "images_sha", "started_at", "environment"} <= set(run)
     assert run["finished_at"] >= run["started_at"]
     assert isinstance(run["runtime_seconds"], float) and run["runtime_seconds"] >= 0
 

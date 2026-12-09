@@ -26,11 +26,12 @@ def make_run(root, name="20261208T000000"):
     return run
 
 
-def test_publish_copies_the_whole_run_folder_into_the_destination(tmp_path):
+def test_publish_copies_the_whole_run_folder_into_the_destination_and_builds_its_pages(tmp_path):
     run = make_run(tmp_path / "src")
     published = publish(run, tmp_path / "site")
     assert published == tmp_path / "site" / run.name
     assert (published / "predictions.json").exists() and (published / "previews" / "a.jpg").read_bytes() == b"jpeg"
+    assert (tmp_path / "site" / "index.html").exists() and (published / "index.html").exists()
 
 
 def test_publishing_two_runs_lists_both(tmp_path):
@@ -70,9 +71,3 @@ def test_main_publishes_a_run(tmp_path, capsys):
     run = make_run(tmp_path / "src")
     main(["--run-dir", str(run), "--to", str(tmp_path / "site")])
     assert (tmp_path / "site" / run.name / "record.json").exists() and run.name in capsys.readouterr().out
-
-
-def test_publish_also_builds_the_pages_at_the_destination(tmp_path):
-    run = make_run(tmp_path / "src")
-    publish(run, tmp_path / "site")
-    assert (tmp_path / "site" / "index.html").exists() and (tmp_path / "site" / run.name / "index.html").exists()

@@ -57,6 +57,7 @@ def test_extra_prediction_is_a_false_positive_and_does_not_change_success():
             {"a.jpg": prediction_for_image(W, H, TV, rectangle(400, 300, 500, 380))})
     assert (r["tvs"], r["matched"], r["false_positives"]) == (1, 1, 1)
     assert success(r) == [1, 1, 1, 1, 1]
+    assert r["per_image"]["a.jpg"]["false_positives"] == 1
 
 
 def test_overlap_below_match_gate_is_a_miss_plus_a_false_positive():
@@ -240,11 +241,6 @@ def test_per_image_lists_the_iou_of_each_tv_in_label_order():
     entry = run(gt, {"a.jpg": prediction_for_image(W, H, TV)})["per_image"]["a.jpg"]
     assert entry["ious"] == [pytest.approx(1.0), 0.0]
     assert (entry["missed"], entry["false_positives"]) == (1, 0)
-
-
-def test_per_image_counts_false_positives():
-    entry = run(labeled(TV), {"a.jpg": prediction_for_image(W, H, TV, rectangle(400, 300, 500, 380))})["per_image"]["a.jpg"]
-    assert entry["false_positives"] == 1
 
 
 def test_per_image_keeps_reflection_ious_apart_from_the_headline_ones():

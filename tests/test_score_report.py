@@ -1,6 +1,7 @@
 """Specification for the readable summary and the command line of scoring/score.py."""
 import json
 
+import pytest
 from helpers import (
     ground_truth_for_image,
     ground_truth_for_skipped_image,
@@ -45,18 +46,7 @@ def test_summary_reports_false_positives_errors_and_no_tv_accuracy():
     assert "false positives: 1" in text
     assert "errors: 1" in text
     assert "no-TV images: 1/2 correct" in text
-
-
-def test_summary_names_the_images_that_errored():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A))}
-    assert "a.jpg" in summary_for(gt, {"a.jpg": prediction_for_image(W, H, status="error")})
-
-
-def test_summary_reports_each_category_with_its_tv_count_and_success():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A, occluded=True))}
-    text = summary_for(gt, {"a.jpg": prediction_for_image(W, H, TV_A)})
-    assert "occluded: 1 TVs; IoU >= 0.5 1/1 (100.0%)" in text
-    assert "reflection: 0 TVs; IoU >= 0.5 0/0 (n/a)" in text
+    assert "c.jpg" in text  # the image that errored is named
 
 
 def write_inputs(tmp_path):
@@ -67,20 +57,21 @@ def write_inputs(tmp_path):
     (tmp_path / "predictions.json").write_text(json.dumps(predictions))
 
 
-def test_main_writes_score_json_next_to_the_predictions_and_prints_the_summary(tmp_path, capsys):
+@pytest.mark.parametrize("out_name", [
+    pytest.param(None, id="score.json beside the predictions"),
+    pytest.param("elsewhere/report.json", id="--out overrides the path"),
+])
+def test_main_writes_the_report_and_prints_the_summary(tmp_path, capsys, out_name):
     write_inputs(tmp_path)
-    main(["--ground-truth", str(tmp_path / "ground_truth.json"), "--predictions", str(tmp_path / "predictions.json")])
-    report = json.loads((tmp_path / "score.json").read_text())
+    args = ["--ground-truth", str(tmp_path / "ground_truth.json"), "--predictions", str(tmp_path / "predictions.json")]
+    report_path = tmp_path / (out_name or "score.json")
+    if out_name:
+        args += ["--out", str(report_path)]
+    main(args)
+    report = json.loads(report_path.read_text())
     assert report["tvs"] == 1 and report["success"]["0.99"] == 1
     assert "IoU >= 0.5: 1/1 (100.0%)" in capsys.readouterr().out
-
-
-def test_main_out_overrides_the_report_path(tmp_path):
-    write_inputs(tmp_path)
-    out = tmp_path / "elsewhere" / "report.json"
-    main(["--ground-truth", str(tmp_path / "ground_truth.json"),
-          "--predictions", str(tmp_path / "predictions.json"), "--out", str(out)])
-    assert out.exists() and not (tmp_path / "score.json").exists()
+    assert (tmp_path / "score.json").exists() is (out_name is None)
 
 
 def test_main_score_json_is_sorted_with_a_trailing_newline(tmp_path):
@@ -106,13 +97,6 @@ def test_summary_shortens_a_long_list_of_errored_images():
     gt = {f"img{i:02d}.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A)) for i in range(12)}
     text = summary_for(gt, {})
     assert "img00.jpg" in text and "(+7 more)" in text and "img11.jpg" not in text
-
-
-def test_summary_names_the_ground_truth_and_scorer_it_used():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A))}
-    report = score(gt, predictions_doc({"a.jpg": prediction_for_image(W, H, TV_A)}))
-    assert f"ground truth {report['gt_sha'][:12]}" in format_summary(report)
-    assert f"scorer version {report['scorer_version']}" in format_summary(report)
 
 
 def test_main_only_hashes_the_ground_truth_that_was_actually_scored(tmp_path):

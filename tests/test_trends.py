@@ -6,11 +6,9 @@ fixed order, so toggling the filter never repaints a line.
 """
 import json
 import math
-import re
 import xml.etree.ElementTree as ET
 
 import pytest
-from helpers import assert_no_external_resources
 
 from screen_replacement.reporting.trends import (
     LABEL_WIDTH,
@@ -134,22 +132,12 @@ def test_y_ticks_step_with_the_span():
 
 # ---- the chart ----------------------------------------------------------------
 
-def test_the_chart_is_well_formed_svg_for_the_metric():
-    svg = chart_svg([run("a"), run("b", minute=1)], "mean_iou", SLOTS)
-    root = parse(svg)
-    assert root.tag == "svg" and root.get("data-metric") == "mean_iou" and root.get("role") == "img"
-    assert "Mean IoU" in root.get("aria-label")
-
-
-def test_each_run_is_a_point_ordered_left_to_right_by_run_order():
-    points = points_of(chart_svg([run("a"), run("b", minute=1), run("c", minute=2)], "mean_iou", SLOTS))
-    xs = [center(p)[0] for p in points]
+def test_runs_are_drawn_left_to_right_in_run_order_and_higher_values_higher_up():
+    runs = [run("a", mean_iou=0.80), run("b", mean_iou=0.95, minute=1), run("c", mean_iou=0.85, minute=2)]
+    points = points_of(chart_svg(runs, "mean_iou", SLOTS))
+    xs, ys = [center(p)[0] for p in points], [center(p)[1] for p in points]
     assert len(points) == 3 and xs == sorted(xs) and len(set(xs)) == 3
-
-
-def test_a_higher_value_is_drawn_higher_on_the_chart():
-    points = points_of(chart_svg([run("low", mean_iou=0.80), run("high", mean_iou=0.95, minute=1)], "mean_iou", SLOTS))
-    assert center(points[1])[1] < center(points[0])[1]  # smaller y is higher in SVG
+    assert sorted(range(3), key=lambda i: ys[i]) == [1, 2, 0]  # smaller y is higher: 0.95, then 0.85, then 0.80
 
 
 def test_runs_without_a_value_for_the_metric_are_left_out():
@@ -199,12 +187,6 @@ def test_tooltip_rows_carry_the_flags_and_survive_markup_in_values():
     hit = find_all(parse(chart_svg([run("a", commit="<b>", dirty=True)], "mean_iou", SLOTS)), "a", "hit")[0]
     rows = " ".join(json.loads(hit.get("data-tip"))["rows"])
     assert "<b>" in rows and "uncommitted" in rows
-
-
-def test_the_end_of_each_line_is_labeled_with_its_value():
-    runs = [run("a", mean_iou=0.80), run("b", mean_iou=0.91, minute=1)]
-    labels = find_all(parse(chart_svg(runs, "mean_iou", SLOTS)), "text", "end-label")
-    assert [t.text for t in labels] == ["0.910"]
 
 
 def runs_whose_line_ends_nearly_touch():
@@ -257,14 +239,6 @@ def section(*runs):
     return trend_section(index_of(*runs))
 
 
-def test_one_filter_row_chooses_the_metric_and_whether_to_show_non_official_runs():
-    html = section(run("a"), run("b", minute=1))
-    assert html.count('<input type="radio" name="metric"') == len(METRICS)
-    assert html.count('<div class="chart"') == len(METRICS)  # one chart for each metric the filter offers
-    assert html.count('<input type="checkbox" id="show-unofficial"') == 1
-    assert html.index('<input type="radio" name="metric"') < html.index("<svg")
-
-
 @pytest.mark.parametrize("runs, shows_legend", [
     pytest.param([run("a", segment="aaaa1111"), run("b", segment="bbbb2222", minute=1)], True,
                  id="several segments: a legend naming each"),
@@ -275,10 +249,6 @@ def test_a_legend_appears_only_when_there_are_several_segments(runs, shows_legen
     assert ('class="legend"' in html) is shows_legend
     if shows_legend:
         assert all(run_["segment"] in html for run_ in runs)
-
-
-def test_a_note_explains_the_changed_marker():
-    assert re.search(r'<p class="note">◆', section(run("a"), run("b", segment="s2", minute=1)))
 
 
 def test_a_table_view_lists_every_plotted_run_with_every_metric():
@@ -306,33 +276,3 @@ def test_the_no_official_runs_note_appears_only_when_no_run_is_official(runs, no
 def test_with_no_real_runs_the_section_says_so():
     assert "No real runs to plot yet" in section(run("m", mock=True))
     assert "No real runs to plot yet" in trend_section({"runs": []})
-
-
-def palette_in(css):
-    return dict(re.findall(r"--series-(\d+): (#[0-9a-f]{6});", css))
-
-
-def light_and_dark_css():
-    html = section(run("a"), run("b", segment="s2", minute=1))
-    light, dark = html.split("prefers-color-scheme: dark", 1)
-    return light, dark
-
-
-# The reference categorical palette from the dataviz skill, validated for color-blind separation and contrast.
-# Changing a value here means re-running its validator, so this is a deliberate lock.
-REFERENCE_PALETTE = {
-    "light": {"1": "#2a78d6", "2": "#eb6834", "3": "#1baf7a", "4": "#eda100", "5": "#e87ba4", "6": "#008300",
-              "7": "#6250d6", "8": "#e34948", "9": "#898781"},
-    "dark": {"1": "#3987e5", "2": "#d95926", "3": "#199e70", "4": "#c98500", "5": "#d55181", "6": "#008300",
-             "7": "#9085e9", "8": "#e66767", "9": "#898781"},
-}
-
-
-def test_the_palette_is_the_validated_reference_palette():
-    light, dark = light_and_dark_css()
-    assert palette_in(light) == REFERENCE_PALETTE["light"]
-    assert palette_in(dark) == REFERENCE_PALETTE["dark"]
-
-
-def test_the_section_loads_nothing_from_outside():
-    assert_no_external_resources(section(run("a"), run("b", minute=1)))

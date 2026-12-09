@@ -91,9 +91,10 @@ def test_run_page_shows_the_run_identity_and_headline():
 
 
 def test_run_page_shows_each_image_with_its_own_iou_and_route():
-    page = render_run_page(record_for({"room.jpg": {"iou": 0.321}}, mean_iou=0.777), predictions_for({}))
+    page = render_run_page(record_for({"room.jpg": {"iou": 0.321, "missed": 1}}, mean_iou=0.777), predictions_for({}))
     section = section_of(page, "room.jpg")
     assert "IoU 0.321" in section and "YOLO box" in section and "OpenCV quad" in section
+    assert "missed 1" in section
 
 
 @pytest.mark.parametrize("route, phrases", [
@@ -107,18 +108,13 @@ def test_the_route_is_described_in_the_images_section(route, phrases):
     assert all(phrase in section for phrase in phrases)
 
 
-def test_each_kept_image_is_a_lazy_thumbnail_that_can_be_expanded():
-    files = [crop("yolo_debug"), crop("highlighted_0")]
+def test_each_kept_image_is_a_lazy_expandable_thumbnail_listed_in_stage_order():
+    files = [crop("highlighted_0"), crop("p1_attempt0_edges"), crop("yolo_debug"), crop("p1_attempt0")]  # out of order
     page = render_run_page(record_for(), predictions_for({"room.jpg": files}))
-    assert len(re.findall(r"<img ", page)) == 2
+    assert len(re.findall(r"<img ", page)) == 4
     assert 'src="crops/room/room_yolo_debug.jpg"' in page and 'loading="lazy"' in page
     assert 'data-full="crops/room/room_yolo_debug.jpg"' in page
     assert "<dialog" in page
-
-
-def test_kept_images_are_ordered_by_stage():
-    files = [crop("highlighted_0"), crop("p1_attempt0_edges"), crop("yolo_debug"), crop("p1_attempt0")]
-    page = render_run_page(record_for(), predictions_for({"room.jpg": files}))
     order = [page.index(label) for label in ("YOLO boxes", "crop, try 1", "edges, try 1", "quad check, try 1")]
     assert order == sorted(order)
 
@@ -144,11 +140,6 @@ def test_an_errored_image_shows_its_reason():
     errored = {"room.jpg": {"status": "error", "iou": None, "detail": "503 overloaded", "route": None}}
     page = render_run_page(record_for(errored), predictions_for({}))
     assert "error" in page and "503 overloaded" in page
-
-
-def test_a_missed_tv_is_visible():
-    page = render_run_page(record_for({"room.jpg": {"iou": 0.0, "ious": [0.0], "missed": 1}}), predictions_for({}))
-    assert "missed 1" in page
 
 
 def test_dynamic_text_is_escaped():
@@ -212,6 +203,7 @@ def test_runs_page_shows_the_trend_charts_above_the_table(tmp_path):
                                         ("b", {"run_id": "rb", "started_at": "2026-12-08T01:00:00+00:00"})))
     assert 'class="trends viz-root"' in page and "<svg" in page
     assert page.index('class="trends viz-root"') < page.index("<table")
+    assert_no_external_resources(page)  # the whole runs page, charts included, loads nothing from outside
 
 
 def test_runs_page_lists_skipped_folders(tmp_path):
@@ -244,11 +236,7 @@ def test_build_site_writes_the_runs_page_the_run_pages_and_the_index(tmp_path):
     build_site(tmp_path)
     assert (tmp_path / "index.html").exists() and (tmp_path / "a" / "index.html").exists()
     assert (tmp_path / "index.json").exists()
-
-
-def test_run_page_uses_the_kept_images_listed_in_predictions(tmp_path):
-    write_run_folder(tmp_path, "a")
-    build_site(tmp_path)
+    # the run page uses the kept images that predictions.json lists
     assert 'src="crops/room/room_yolo_debug.jpg"' in (tmp_path / "a" / "index.html").read_text()
 
 
