@@ -17,15 +17,11 @@ TRAPEZOID = [[100, 100], [300, 120], [300, 200], [100, 220]]
     pytest.param(TV, rectangle(120, 100, 320, 200), 180 / 220, id="shifted 20px: (200-20)/(200+20)"),
     pytest.param(TV, rectangle(80, 90, 320, 210), 1 / 1.44, id="contained in a 1.2x box"),
     pytest.param(TV, rectangle(400, 300, 500, 380), 0.0, id="disjoint"),
+    pytest.param(rectangle(-100, 100, 300, 200), rectangle(0, 100, 150, 200), 0.5,
+                 id="off-frame part is clipped: visible 300x100 vs 150x100 (unclipped would give 0.375)"),
 ])
 def test_visible_iou_of_known_shapes(a, b, expected):
     assert visible_iou(a, b, W, H) == pytest.approx(expected)
-
-
-def test_visible_iou_ignores_area_outside_the_image():
-    cut_off = rectangle(-100, 100, 300, 200)
-    clamped = rectangle(0, 100, 300, 200)
-    assert visible_iou(cut_off, clamped, W, H) == pytest.approx(1.0)
 
 
 def test_visible_iou_quad_entirely_outside_image():

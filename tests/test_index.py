@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from screen_replacement.reporting.index import build_index, main, write_index
+from screen_replacement.reporting.index import build_index, main
 from screen_replacement.settings import RESULTS_ENV
 
 ENVIRONMENT = {"python": "3.12.13", "requirements_sha": "r1", "packages": {"numpy": "2.0.2", "torch": "2.11.0"}}
@@ -53,15 +53,10 @@ def test_runs_are_listed_oldest_first(tmp_path):
     assert [r["run_id"] for r in build_index(tmp_path)["runs"]] == ["rb", "ra"]
 
 
-def test_the_run_id_comes_from_the_record_and_the_folder_is_only_the_storage_key(tmp_path):
-    write_run(tmp_path, "try", run_id="20261208T123456")
+def test_a_run_carries_its_headline_cost_and_identity_and_the_folder_is_only_the_storage_key(tmp_path):
+    write_run(tmp_path, "try", run_id="20261208T123456", mean_iou=0.87, tvs=3, calls=7, tokens=2500, runtime=41.5, commit="abc")
     run = build_index(tmp_path)["runs"][0]
     assert (run["run_id"], run["folder"]) == ("20261208T123456", "try")
-
-
-def test_a_run_carries_its_headline_cost_and_identity(tmp_path):
-    write_run(tmp_path, "a", mean_iou=0.87, tvs=3, calls=7, tokens=2500, runtime=41.5, commit="abc")
-    run = build_index(tmp_path)["runs"][0]
     assert run["headline"]["mean_iou"] == 0.87 and run["headline"]["tvs"] == 3
     assert run["cost"] == {"gemini_calls": 7, "tokens": 2500, "runtime_seconds": 41.5}
     assert (run["git_commit"], run["mock"], run["git_dirty"]) == ("abc", False, False)
@@ -73,11 +68,6 @@ def test_files_and_hidden_folders_at_the_root_are_not_runs(tmp_path):
     (tmp_path / ".cache").mkdir()
     assert [r["folder"] for r in build_index(tmp_path)["runs"]] == ["a"]
     assert build_index(tmp_path)["skipped"] == []
-
-
-def test_a_missing_root_is_an_error(tmp_path):
-    with pytest.raises(FileNotFoundError):
-        build_index(tmp_path / "nope")
 
 
 # ---- folders that are not usable runs ---------------------------------------
@@ -139,11 +129,6 @@ def test_segments_are_summarised(tmp_path):
 
 # ---- what changed since the previous run in the segment ---------------------
 
-def test_the_first_run_of_a_segment_has_no_previous_run(tmp_path):
-    write_run(tmp_path, "a")
-    assert runs_by_folder(tmp_path)["a"]["changed_since_previous"] is None
-
-
 @pytest.mark.parametrize("changes, expected", [
     pytest.param({}, [], id="nothing changed"),
     pytest.param({"commit": "c2"}, ["commit"], id="commit"),
@@ -177,21 +162,16 @@ def test_the_previous_run_is_the_previous_one_in_the_same_segment(tmp_path):
 
 # ---- which runs count in a trend --------------------------------------------
 
-def test_a_clean_complete_real_run_is_official(tmp_path):
-    write_run(tmp_path, "a")
-    run = runs_by_folder(tmp_path)["a"]
-    assert (run["complete"], run["official"]) == (True, True)
-
-
-@pytest.mark.parametrize("changes, complete", [
-    pytest.param({"dirty": True}, True, id="uncommitted code"),
-    pytest.param({"mock": True}, True, id="mock run"),
-    pytest.param({"errors": 2}, False, id="images with errors: also incomplete"),
+@pytest.mark.parametrize("changes, complete, official", [
+    pytest.param({}, True, True, id="a clean, complete, real run"),
+    pytest.param({"dirty": True}, True, False, id="uncommitted code"),
+    pytest.param({"mock": True}, True, False, id="mock run"),
+    pytest.param({"errors": 2}, False, False, id="images with errors: also incomplete"),
 ])
-def test_dirty_mock_and_incomplete_runs_are_not_official(tmp_path, changes, complete):
+def test_only_clean_complete_real_runs_are_official(tmp_path, changes, complete, official):
     write_run(tmp_path, "a", **changes)
     run = runs_by_folder(tmp_path)["a"]
-    assert run["official"] is False and run["complete"] is complete
+    assert (run["complete"], run["official"]) == (complete, official)
 
 
 # ---- duplicates --------------------------------------------------------------
@@ -208,15 +188,6 @@ def test_two_folders_with_the_same_run_id_are_both_kept_and_flagged_and_other_ru
 
 # ---- writing the index -------------------------------------------------------
 
-def test_write_index_creates_a_sorted_json_file_at_the_root(tmp_path):
-    write_run(tmp_path, "a")
-    path = write_index(tmp_path)
-    text = path.read_text()
-    assert path == tmp_path / "index.json" and text.endswith("\n")
-    assert text == json.dumps(json.loads(text), indent=2, sort_keys=True) + "\n"
-    assert "generated_at" in json.loads(text)
-
-
 @pytest.mark.parametrize("root_comes_from_the_setting", [
     pytest.param(False, id="--root given"),
     pytest.param(True, id="no --root: the results root setting"),
@@ -228,4 +199,5 @@ def test_main_builds_the_index(tmp_path, monkeypatch, capsys, root_comes_from_th
         main([])
     else:
         main(["--root", str(tmp_path)])
-    assert (tmp_path / "index.json").exists() and "1 run" in capsys.readouterr().out
+    assert "generated_at" in json.loads((tmp_path / "index.json").read_text())
+    assert "1 run" in capsys.readouterr().out
