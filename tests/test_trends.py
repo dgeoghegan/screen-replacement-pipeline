@@ -138,10 +138,7 @@ def test_official_runs_are_connected_by_a_line_per_segment():
     lines = find_all(parse(chart_svg(runs, "mean_iou", SLOTS)), "polyline")
     assert len(lines) == 2
     assert {c for line in lines for c in classes(line) if c.startswith("seg-")} == {"seg-1", "seg-2"}
-
-
-def test_a_segment_with_one_official_run_has_no_line():
-    assert find_all(parse(chart_svg([run("a")], "mean_iou", SLOTS)), "polyline") == []
+    assert find_all(parse(chart_svg([run("a")], "mean_iou", SLOTS)), "polyline") == []  # one run: nothing to connect
 
 
 def test_other_runs_are_hollow_unconnected_markers_that_a_filter_can_hide():

@@ -6,6 +6,7 @@ python -m http.server, or copied to a bucket unchanged.
 import json
 import re
 
+import pytest
 from helpers import assert_no_external_resources
 
 from screen_replacement.reporting.index import build_index
@@ -83,16 +84,19 @@ def test_run_page_shows_each_image_with_its_own_iou_and_route():
     assert "missed 1" in section
 
 
-def test_a_record_without_per_image_results_still_renders():
+def record_without_per_image():
     record = record_for()
     del record["per_image"]
-    page = render_run_page(record, None)
-    assert "20261208T000000" in page and "<section" not in page
+    return record
 
 
-def test_a_run_without_predictions_still_renders_without_thumbnails():
-    page = render_run_page(record_for(), None)
-    assert "room.jpg" in page and "<img " not in page
+@pytest.mark.parametrize("make_record, shown, not_shown", [
+    pytest.param(record_without_per_image, "20261208T000000", "<section", id="no per-image results"),
+    pytest.param(record_for, "room.jpg", "<img ", id="no predictions: no thumbnails"),
+])
+def test_a_run_page_still_renders_when_optional_data_is_missing(make_record, shown, not_shown):
+    page = render_run_page(make_record(), None)
+    assert shown in page and not_shown not in page
 
 
 def test_an_errored_image_shows_its_reason():
@@ -126,11 +130,6 @@ def index_with(tmp_path, *runs):
     return build_index(tmp_path)
 
 
-def test_runs_page_links_each_run_by_its_folder(tmp_path):
-    page = render_index_page(index_with(tmp_path, ("try", {"run_id": "r-try"})))
-    assert 'href="try/index.html"' in page and "r-try" in page
-
-
 def test_each_run_row_shows_its_own_score_and_flags(tmp_path):
     index = index_with(tmp_path, ("a", {"run_id": "ra"}),
                        ("b", {"run_id": "rb", "mock": True, "mean_iou": 0.555, "started_at": "2026-12-08T01:00:00+00:00"}))
@@ -138,6 +137,7 @@ def test_each_run_row_shows_its_own_score_and_flags(tmp_path):
     row_a, row_b = row_of(page, "a"), row_of(page, "b")
     assert 'class="flag official"' in row_a and 'class="flag mock"' not in row_a and "0.912" in row_a
     assert 'class="flag mock"' in row_b and 'class="flag official"' not in row_b and "0.555" in row_b
+    assert 'href="a/index.html"' in row_a and 'href="b/index.html"' in row_b
 
 
 def test_each_run_row_says_what_changed_since_the_previous_run(tmp_path):
@@ -176,7 +176,11 @@ def write_run_folder(root, folder, with_predictions=True, **run_changes):
 
 def test_build_site_writes_the_runs_page_the_run_pages_and_the_index(tmp_path):
     write_run_folder(tmp_path, "a")
+    write_run_folder(tmp_path, "no-predictions", with_predictions=False)
+    (tmp_path / "half").mkdir()  # a folder without a record
     build_site(tmp_path)
+    assert "room.jpg" in (tmp_path / "no-predictions" / "index.html").read_text()
+    assert not (tmp_path / "half" / "index.html").exists()
     assert (tmp_path / "index.html").exists() and (tmp_path / "a" / "index.html").exists()
     assert (tmp_path / "index.json").exists()
     # the run page uses the kept images that predictions.json lists
@@ -184,15 +188,4 @@ def test_build_site_writes_the_runs_page_the_run_pages_and_the_index(tmp_path):
     assert_no_external_resources((tmp_path / "index.html").read_text())  # the runs page, charts included
 
 
-def test_a_run_without_predictions_still_gets_a_page(tmp_path):
-    write_run_folder(tmp_path, "a", with_predictions=False)
-    build_site(tmp_path)
-    assert "room.jpg" in (tmp_path / "a" / "index.html").read_text()
-
-
-def test_folders_without_a_record_get_no_page(tmp_path):
-    (tmp_path / "half").mkdir()
-    write_run_folder(tmp_path, "a")
-    build_site(tmp_path)
-    assert not (tmp_path / "half" / "index.html").exists()
 

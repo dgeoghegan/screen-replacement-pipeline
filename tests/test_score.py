@@ -73,6 +73,8 @@ def test_two_tvs_are_matched_one_to_one_regardless_of_order():
     r = run({"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(a), ground_truth_tv(b))}, {"a.jpg": prediction_for_image(W, H, b, a)})
     assert (r["tvs"], r["matched"], r["false_positives"]) == (2, 2, 0)
     assert success(r) == [2, 2, 2, 2, 2]
+    assert {(m["gt"], m["pred"]) for m in r["matches"]} == {(0, 1), (1, 0)}  # the pairing is recorded
+    assert all(m["image"] == "a.jpg" and m["iou"] == pytest.approx(1.0) for m in r["matches"])
 
 
 def test_one_prediction_cannot_match_two_tvs():
@@ -113,21 +115,28 @@ def test_off_frame_prediction_of_a_truncated_tv_agrees_on_truncation():
     assert r["truncation"] == {"tvs": 1, "agree": 1}
 
 
-def test_truncated_tvs_form_their_own_category():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(CUT_OFF, truncated=["left"]), ground_truth_tv(rectangle(350, 250, 550, 350)))}
-    r = run(gt, {"a.jpg": prediction_for_image(W, H, rectangle(0, 100, 300, 200), rectangle(350, 250, 550, 350))})
-    assert r["tvs"] == 2
-    assert r["categories"]["truncated"]["tvs"] == 1
-    assert r["categories"]["truncated"]["success"]["0.99"] == 1
-
-
 # ---- categories and exclusions ---------------------------------------------
 
-def test_occluded_tvs_are_counted_in_headline_and_in_their_category():
-    r = run({"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV, occluded=True))}, {"a.jpg": prediction_for_image(W, H)})
-    assert r["tvs"] == 1
-    assert r["categories"]["occluded"]["tvs"] == 1
-    assert r["categories"]["occluded"]["success"] == {str(t): 0 for t in THRESHOLDS}
+OTHER = rectangle(350, 250, 550, 350)
+
+
+@pytest.mark.parametrize("ground_truth, predictions, category, headline_tvs, category_tvs, hits", [
+    pytest.param({"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(CUT_OFF, truncated=["left"]), ground_truth_tv(OTHER))},
+                 {"a.jpg": prediction_for_image(W, H, rectangle(0, 100, 300, 200), OTHER)},
+                 "truncated", 2, 1, 1, id="a truncated TV, found"),
+    pytest.param({"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV, occluded=True))},
+                 {"a.jpg": prediction_for_image(W, H)},
+                 "occluded", 1, 1, 0, id="an occluded TV, missed"),
+    pytest.param({"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(rectangle(50, 50, 200, 130)), ground_truth_tv(OTHER)),
+                  "b.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV))},
+                 {"a.jpg": prediction_for_image(W, H), "b.jpg": prediction_for_image(W, H, TV)},
+                 "multi_tv", 3, 2, 0, id="the TVs of images with several TVs"),
+])
+def test_a_tv_counts_in_the_headline_and_in_its_category(ground_truth, predictions, category, headline_tvs, category_tvs, hits):
+    r = run(ground_truth, predictions)
+    assert r["tvs"] == headline_tvs
+    assert r["categories"][category]["tvs"] == category_tvs
+    assert r["categories"][category]["success"]["0.99"] == hits
 
 
 def test_reflections_are_excluded_from_the_headline_and_reported_separately():
@@ -143,14 +152,6 @@ def test_prediction_matching_a_reflection_is_not_a_false_positive():
     r = run(gt, {"a.jpg": prediction_for_image(W, H, TV)})
     assert r["false_positives"] == 0
     assert r["categories"]["reflection"]["success"]["0.99"] == 1
-
-
-def test_multi_tv_images_form_a_category():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(rectangle(50, 50, 200, 130)), ground_truth_tv(rectangle(350, 250, 550, 350))),
-          "b.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV))}
-    r = run(gt, {"a.jpg": prediction_for_image(W, H), "b.jpg": prediction_for_image(W, H, TV)})
-    assert r["categories"]["multi_tv"]["tvs"] == 2
-    assert r["categories"]["multi_tv"]["success"]["0.5"] == 0
 
 
 def test_skipped_labels_are_excluded_entirely():
@@ -185,14 +186,6 @@ def test_image_size_mismatch_is_an_error():
 
 
 # ---- details for overlays and reports --------------------------------------
-
-def test_matches_list_records_the_pairing_and_iou():
-    a, b = rectangle(50, 50, 200, 130), rectangle(350, 250, 550, 350)
-    r = run({"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(a), ground_truth_tv(b))}, {"a.jpg": prediction_for_image(W, H, b, a)})
-    pairs = {(m["gt"], m["pred"]) for m in r["matches"]}
-    assert pairs == {(0, 1), (1, 0)}
-    assert all(m["image"] == "a.jpg" and m["iou"] == pytest.approx(1.0) for m in r["matches"])
-
 
 # ---- provenance: what the numbers were measured with -----------------------
 

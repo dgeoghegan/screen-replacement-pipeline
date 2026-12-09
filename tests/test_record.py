@@ -106,14 +106,13 @@ def test_per_image_iou_is_null_for_no_tv_images_and_reflection_only_images():
     assert per_image["none.jpg"]["iou"] is None and per_image["mirror.jpg"]["iou"] is None
 
 
-def test_errored_image_is_listed_with_its_status_and_no_iou():
-    record = make_record(one_tv(), {"a.jpg": prediction_for_image(W, H, status="error")})
-    assert record["per_image"]["a.jpg"]["status"] == "error"
-    assert record["per_image"]["a.jpg"]["iou"] is None
-
-
-def test_image_missing_from_the_predictions_is_listed_as_an_error():
-    assert make_record(one_tv(), {})["per_image"]["a.jpg"]["status"] == "error"
+@pytest.mark.parametrize("predictions", [
+    pytest.param({"a.jpg": prediction_for_image(W, H, status="error")}, id="the detector reported an error"),
+    pytest.param({}, id="missing from the predictions"),
+])
+def test_an_image_without_a_result_is_listed_as_an_error_with_no_iou(predictions):
+    entry = make_record(one_tv(), predictions)["per_image"]["a.jpg"]
+    assert (entry["status"], entry["iou"]) == ("error", None)
 
 
 def test_skipped_images_are_not_listed():

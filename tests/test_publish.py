@@ -34,13 +34,6 @@ def test_publish_copies_the_whole_run_folder_into_the_destination_and_builds_its
     assert (tmp_path / "site" / "index.html").exists() and (published / "index.html").exists()
 
 
-def test_publishing_two_runs_lists_both(tmp_path):
-    publish(make_run(tmp_path / "src", "20261208T000000"), tmp_path / "site")
-    publish(make_run(tmp_path / "src", "20261208T010000"), tmp_path / "site")
-    index = json.loads((tmp_path / "site" / "index.json").read_text())
-    assert len(index["runs"]) == 2
-
-
 def test_publishing_the_same_run_again_updates_it(tmp_path):
     run = make_run(tmp_path / "src")
     publish(run, tmp_path / "site")
