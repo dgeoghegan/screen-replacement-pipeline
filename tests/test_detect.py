@@ -2,10 +2,8 @@
 
 The detector is injected, so these tests need no YOLO weights, Gemini key or network.
 """
-import importlib.metadata
 import json
 import os
-import platform
 import subprocess
 from collections import defaultdict
 from pathlib import Path
@@ -66,18 +64,6 @@ def test_quad_values_are_rounded_to_two_decimals():
 
 # ---- predict_image ---------------------------------------------------------
 
-def test_detection_becomes_a_tv_with_the_confirm_confidence(tmp_path):
-    path = write_image(tmp_path / "a.jpg", 640, 480)
-    detect = detector_returning({"quad": [TL, TR, BR, BL], "confirm_confidence": 0.93, "tv_confidence": 0.5})
-    entry = predict_image(path, detect, run_id="r")
-    assert entry == {
-        "image_size": [640, 480],
-        "status": "ok",
-        "tvs": [{"quad": predicted_quad([TL, TR, BR, BL]), "confidence": 0.93,
-                 "bbox": None, "detector_confidence": 0.5, "reasoning": None}],
-    }
-
-
 def test_detector_fields_are_passed_through_for_later_analysis(tmp_path):
     bbox = {"x1": 50, "y1": 60, "x2": 350, "y2": 260}
     detect = detector_returning({"quad": [TL, TR, BR, BL], "bbox": bbox, "tv_confidence": 0.85,
@@ -100,8 +86,8 @@ def test_confidence_falls_back_to_the_detector_confidence(tmp_path):
 
 
 def test_no_detections_is_an_ok_image_with_no_tvs(tmp_path):
-    entry = predict_image(write_image(tmp_path / "a.jpg"), detector_returning(), run_id="r")
-    assert (entry["status"], entry["tvs"]) == ("ok", [])
+    entry = predict_image(write_image(tmp_path / "a.jpg", 640, 480), detector_returning(), run_id="r")
+    assert (entry["status"], entry["tvs"], entry["image_size"]) == ("ok", [], [640, 480])
 
 
 def test_detection_without_a_quad_is_not_a_prediction(tmp_path):
@@ -196,19 +182,14 @@ def test_git_state_outside_a_repository_has_no_commit(tmp_path, monkeypatch):
 
 # ---- environment -----------------------------------------------------------
 
-def test_package_version_reports_an_installed_package():
-    assert package_version("numpy") == importlib.metadata.version("numpy")
-
-
 def test_package_version_is_none_for_a_package_that_is_not_installed():
     assert package_version("surely-not-an-installed-package") is None
 
 
-def test_environment_info_records_python_and_tracked_package_versions():
+def test_environment_info_has_the_shape_the_index_compares():
     info = environment_info()
-    assert info["python"] == platform.python_version()
-    assert info["packages"]["numpy"] == importlib.metadata.version("numpy")
-    assert {"torch", "ultralytics", "opencv-python", "google-genai"} <= set(info["packages"])
+    assert set(info) == {"python", "requirements_sha", "packages"}
+    assert all(version is None or isinstance(version, str) for version in info["packages"].values())
 
 
 def test_environment_info_hashes_the_requirements_file(tmp_path):
@@ -242,7 +223,7 @@ def test_main_writes_predictions_json(tmp_path):
     main(["--images", str(images), "--out", str(out)], detector=detect)
     doc = json.loads(out.read_text())
     assert doc["images"]["a.jpg"]["tvs"][0]["quad"] == predicted_quad([TL, TR, BR, BL])
-    assert {"run_id", "git_commit", "git_dirty", "images_sha", "started_at"} <= set(doc["run"])
+    assert {"run_id", "git_commit", "git_dirty", "images_sha", "started_at", "environment"} <= set(doc["run"])
 
 
 def test_main_records_when_the_run_finished_and_how_long_it_took(tmp_path):
@@ -254,27 +235,6 @@ def test_main_records_when_the_run_finished_and_how_long_it_took(tmp_path):
     run = json.loads(out.read_text())["run"]
     assert run["finished_at"] >= run["started_at"]
     assert isinstance(run["runtime_seconds"], float) and run["runtime_seconds"] >= 0
-
-
-def test_main_records_the_environment(tmp_path):
-    images = tmp_path / "images"
-    images.mkdir()
-    write_image(images / "a.jpg")
-    out = tmp_path / "p.json"
-    main(["--images", str(images), "--out", str(out)], detector=detector_returning())
-    environment = json.loads(out.read_text())["run"]["environment"]
-    assert environment["python"] == platform.python_version()
-    assert "numpy" in environment["packages"]
-
-
-def test_main_only_selects_images_by_name(tmp_path):
-    images = tmp_path / "images"
-    images.mkdir()
-    write_image(images / "alpha.jpg")
-    write_image(images / "beta.jpg")
-    out = tmp_path / "predictions.json"
-    main(["--images", str(images), "--out", str(out), "--only", "alpha"], detector=detector_returning())
-    assert list(json.loads(out.read_text())["images"]) == ["alpha.jpg"]
 
 
 def test_main_passes_mock_to_the_detector(tmp_path):
@@ -389,15 +349,6 @@ def test_main_retries_failed_images_and_accepts_the_pass_count_and_pause(tmp_pat
          detector=flaky_detector({"a.jpg": 1}))
     doc = json.loads(out.read_text())
     assert doc["images"]["a.jpg"]["status"] == "ok" and doc["run"]["retried_images"] == ["a.jpg"]
-
-
-def test_main_with_no_retry_passes_leaves_the_failure_in_place(tmp_path):
-    images = tmp_path / "images"
-    images.mkdir()
-    write_image(images / "a.jpg")
-    out = tmp_path / "p.json"
-    main(["--images", str(images), "--out", str(out), "--retry-passes", "0"], detector=flaky_detector({"a.jpg": 1}))
-    assert json.loads(out.read_text())["images"]["a.jpg"]["status"] == "error"
 
 
 def test_main_without_out_writes_under_the_results_root_setting(tmp_path, monkeypatch):

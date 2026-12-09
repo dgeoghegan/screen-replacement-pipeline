@@ -211,10 +211,6 @@ def test_the_segment_and_changes_columns_are_explained_in_the_legend(tmp_path):
         assert re.search(rf"<dt>{column}</dt><dd>[^<]+</dd>", page)
 
 
-def test_the_legend_is_not_shown_when_there_are_no_runs(tmp_path):
-    assert '<dl class="legend">' not in render_index_page(build_index(tmp_path))
-
-
 def test_runs_page_shows_the_trend_charts_above_the_table(tmp_path):
     page = render_index_page(index_with(tmp_path, ("a", {"run_id": "ra"}),
                                         ("b", {"run_id": "rb", "started_at": "2026-12-08T01:00:00+00:00"})))
@@ -230,7 +226,7 @@ def test_runs_page_lists_skipped_folders(tmp_path):
 
 def test_runs_page_with_no_runs_says_so_and_has_no_charts(tmp_path):
     page = render_index_page(build_index(tmp_path))
-    assert "No runs yet" in page and "<svg" not in page
+    assert "No runs yet" in page and "<svg" not in page and '<dl class="legend">' not in page
 
 
 def test_runs_page_escapes_dynamic_text(tmp_path):

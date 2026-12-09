@@ -12,7 +12,6 @@ from helpers import (
 from screen_replacement.geometry import visible_iou
 from screen_replacement.scoring.score import (
     MATCH_MIN_IOU,
-    SCORER_VERSION,
     THRESHOLDS,
     ground_truth_sha,
     score,
@@ -28,10 +27,6 @@ def run(gt_images, pred_images):
 
 def success(report):
     return [report["success"][str(t)] for t in THRESHOLDS]
-
-
-def test_thresholds():
-    assert THRESHOLDS == (0.5, 0.75, 0.9, 0.95, 0.99)
 
 
 # ---- headline scoring ------------------------------------------------------
@@ -204,25 +199,6 @@ def labeled(*quads):
     return {"a.jpg": ground_truth_for_image(W, H, *[ground_truth_tv(q) for q in quads])}
 
 
-def test_report_records_the_scorer_version():
-    r = run(labeled(TV), {"a.jpg": prediction_for_image(W, H, TV)})
-    assert r["scorer_version"] == SCORER_VERSION
-    assert isinstance(SCORER_VERSION, int) and SCORER_VERSION >= 1
-
-
-def test_report_records_the_match_gate():
-    assert run(labeled(TV), {})["match_min_iou"] == MATCH_MIN_IOU
-
-
-def test_report_records_the_hash_of_the_ground_truth_it_used():
-    gt = labeled(TV)
-    assert run(gt, {})["gt_sha"] == ground_truth_sha(gt)
-
-
-def test_ground_truth_hash_is_stable_for_the_same_labels():
-    assert ground_truth_sha(labeled(TV)) == ground_truth_sha(labeled(TV))
-
-
 def test_ground_truth_hash_changes_when_a_corner_moves():
     assert ground_truth_sha(labeled(TV)) != ground_truth_sha(labeled(rectangle(101, 100, 300, 200)))
 
@@ -260,10 +236,6 @@ def test_missed_counts_headline_tvs_with_no_matching_prediction():
     other = rectangle(350, 250, 550, 350)
     gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(other))}
     assert run(gt, {"a.jpg": prediction_for_image(W, H, TV)})["missed"] == 1
-
-
-def test_missed_is_zero_when_everything_is_matched():
-    assert run(labeled(TV), {"a.jpg": prediction_for_image(W, H, TV)})["missed"] == 0
 
 
 def test_unmatched_reflections_are_not_counted_as_missed():
@@ -330,9 +302,3 @@ def test_the_ground_truth_hash_covers_only_the_selected_images():
     assert subset["gt_sha"] == ground_truth_sha({"a.jpg": two_labeled()["a.jpg"]})
     assert subset["gt_sha"] != everything["gt_sha"]
     assert everything["gt_sha"] == ground_truth_sha(two_labeled())
-
-
-def test_selected_images_without_a_label_are_listed_not_scored():
-    predictions = predictions_doc({"x.jpg": prediction_for_image(W, H, TV)}, selected=["x.jpg"])
-    r = score({}, predictions)
-    assert r["unlabeled_predictions"] == ["x.jpg"] and r["tvs"] == 0

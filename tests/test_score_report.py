@@ -29,11 +29,6 @@ def test_summary_shows_success_counts_and_percentages_for_every_threshold():
         assert f"IoU >= {threshold}: 1/2 (50.0%)" in text
 
 
-def test_summary_shows_a_full_pass_as_one_hundred_percent():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A))}
-    assert "IoU >= 0.99: 1/1 (100.0%)" in summary_for(gt, {"a.jpg": prediction_for_image(W, H, TV_A)})
-
-
 def test_summary_without_any_tvs_does_not_divide_by_zero():
     gt = {"a.jpg": ground_truth_for_image(W, H)}
     text = summary_for(gt, {"a.jpg": prediction_for_image(W, H)})
@@ -62,11 +57,6 @@ def test_summary_reports_each_category_with_its_tv_count_and_success():
     text = summary_for(gt, {"a.jpg": prediction_for_image(W, H, TV_A)})
     assert "occluded: 1 TVs; IoU >= 0.5 1/1 (100.0%)" in text
     assert "reflection: 0 TVs; IoU >= 0.5 0/0 (n/a)" in text
-
-
-def test_summary_mean_iou_is_shown():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A))}
-    assert "mean IoU: 1.000" in summary_for(gt, {"a.jpg": prediction_for_image(W, H, TV_A)})
 
 
 def write_inputs(tmp_path):

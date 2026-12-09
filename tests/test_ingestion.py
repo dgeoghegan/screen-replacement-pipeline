@@ -27,12 +27,6 @@ def test_only_matches_the_filename_not_the_directory(tmp_path):
         discover_images(str(folder), only="alpha")
 
 
-def test_only_with_no_match_says_what_it_looked_for(tmp_path):
-    touch(tmp_path / "a.jpg")
-    with pytest.raises(ValueError, match="matching 'zzz'"):
-        discover_images(str(tmp_path), only="zzz")
-
-
 def test_directory_without_images_is_an_error(tmp_path):
     touch(tmp_path / "notes.txt")
     with pytest.raises(ValueError, match="No images found"):

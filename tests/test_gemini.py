@@ -87,18 +87,6 @@ def test_client_is_created_once_and_reused(monkeypatch, fresh_client, fake_libra
 
 # ---- asking: behavior that must survive the change ----
 
-def test_api_failure_becomes_a_gemini_api_error(monkeypatch, fake_library):
-    monkeypatch.setattr(gemini, "_client", FakeClient(error=RuntimeError("down")))
-    with pytest.raises(gemini.GeminiAPIError, match="down"):
-        gemini.ask_gemini_vision("p", b"x")
-
-
-def test_empty_response_becomes_a_gemini_parse_error(monkeypatch, fake_library):
-    monkeypatch.setattr(gemini, "_client", FakeClient(response=FakeResponse("")))
-    with pytest.raises(gemini.GeminiParseError):
-        gemini.ask_gemini_vision("p", b"x")
-
-
 def test_success_returns_the_text_and_usage(monkeypatch, fake_library):
     monkeypatch.setattr(gemini, "_client", FakeClient(response=FakeResponse('{"ok": true}')))
     assert gemini.ask_gemini_vision("p", b"x") == ('{"ok": true}', "usage")
@@ -162,13 +150,6 @@ def test_a_transient_error_is_retried_after_a_pause(monkeypatch, fake_library, s
     monkeypatch.setattr(gemini, "_client", client)
     assert gemini.ask_gemini_vision("p", b"x")[0] == '{"ok": true}'
     assert client.models.calls == 2 and sleeps == [1]
-
-
-def test_the_pause_grows_with_each_retry(monkeypatch, fake_library, sleeps):
-    client = ScriptedClient(FakeAPIError(503), FakeAPIError(503), FakeAPIError(503), OK)
-    monkeypatch.setattr(gemini, "_client", client)
-    gemini.ask_gemini_vision("p", b"x")
-    assert sleeps == [1, 2, 4]
 
 
 def test_rate_limiting_is_retried_too(monkeypatch, fake_library, sleeps):

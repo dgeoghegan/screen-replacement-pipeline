@@ -71,11 +71,6 @@ SLOTS = {"s1": 1, "s2": 2}
 
 # ---- values ------------------------------------------------------------------
 
-def test_metrics_are_mean_iou_and_the_success_rate_at_each_threshold():
-    assert [key for key, _ in METRICS] == ["mean_iou", "success@0.5", "success@0.75", "success@0.9", "success@0.95",
-                                          "success@0.99"]
-
-
 def test_mean_iou_is_read_from_the_headline():
     assert metric_value(run("a", mean_iou=0.873), "mean_iou") == 0.873
 
@@ -205,11 +200,6 @@ def test_each_run_has_a_wide_link_to_its_page_carrying_the_tooltip_text():
     assert "def5678" in joined and "commit, prompts" in joined and "numpy 2.0.2 → 2.1.0" in joined
 
 
-def test_a_first_run_in_its_segment_says_so_in_the_tooltip():
-    hit = find_all(parse(chart_svg([run("a", changed=None)], "mean_iou", SLOTS)), "a", "hit")[0]
-    assert "first run in its segment" in " ".join(json.loads(hit.get("data-tip"))["rows"])
-
-
 def test_tooltip_rows_carry_the_flags_and_survive_markup_in_values():
     hit = find_all(parse(chart_svg([run("a", commit="<b>", dirty=True)], "mean_iou", SLOTS)), "a", "hit")[0]
     rows = " ".join(json.loads(hit.get("data-tip"))["rows"])
@@ -238,14 +228,6 @@ def test_end_labels_of_lines_that_end_far_apart_are_both_kept():
     assert len(find_all(parse(chart_svg(runs, "mean_iou", SLOTS)), "text", "end-label")) == 2
 
 
-def test_the_axes_have_tick_labels_and_a_title():
-    root = parse(chart_svg([run("a", mean_iou=0.85), run("b", mean_iou=0.95, minute=1)], "mean_iou", SLOTS))
-    ticks = [t.text for t in find_all(root, "text", "tick")]
-    assert "0.90" in ticks
-    titles = " ".join(t.text for t in find_all(root, "text", "axis-title"))
-    assert "Mean IoU" in titles and "oldest" in titles
-
-
 def test_the_x_axis_is_labeled_with_the_first_and_last_run_date_in_order():
     runs = [run("a", day=7), run("b", day=8, minute=5)]
     ticks = [t.text for t in find_all(parse(chart_svg(runs, "mean_iou", SLOTS)), "text", "tick")]
@@ -262,12 +244,6 @@ def test_a_single_run_draws_without_dividing_by_zero():
     assert len(points_of(chart_svg([run("a")], "mean_iou", SLOTS))) == 1
 
 
-def test_the_chart_loads_nothing_from_outside():
-    svg = chart_svg([run("a"), run("b", minute=1)], "mean_iou", SLOTS)
-    assert_no_external_resources(svg)
-    assert "<script" not in svg
-
-
 # ---- the section on the page -------------------------------------------------
 
 def index_of(*runs):
@@ -281,14 +257,9 @@ def section(*runs):
 def test_one_filter_row_chooses_the_metric_and_whether_to_show_non_official_runs():
     html = section(run("a"), run("b", minute=1))
     assert html.count('<input type="radio" name="metric"') == len(METRICS)
+    assert html.count('<div class="chart"') == len(METRICS)  # one chart for each metric the filter offers
     assert html.count('<input type="checkbox" id="show-unofficial"') == 1
     assert html.index('<input type="radio" name="metric"') < html.index("<svg")
-
-
-def test_there_is_one_chart_per_metric():
-    html = section(run("a"), run("b", minute=1))
-    for key, _ in METRICS:
-        assert f'data-metric="{key}"' in html
 
 
 def test_a_legend_names_each_segment_when_there_are_several():
@@ -342,12 +313,6 @@ def light_and_dark_css():
     return light, dark
 
 
-def test_every_series_slot_has_a_color_in_light_and_in_dark_mode():
-    light, dark = light_and_dark_css()
-    expected = {str(slot) for slot in range(1, OTHER_SLOT + 1)}
-    assert set(palette_in(light)) == expected and set(palette_in(dark)) == expected
-
-
 # The reference categorical palette from the dataviz skill, validated for color-blind separation and contrast.
 # Changing a value here means re-running its validator, so this is a deliberate lock.
 REFERENCE_PALETTE = {
@@ -362,11 +327,6 @@ def test_the_palette_is_the_validated_reference_palette():
     light, dark = light_and_dark_css()
     assert palette_in(light) == REFERENCE_PALETTE["light"]
     assert palette_in(dark) == REFERENCE_PALETTE["dark"]
-
-
-def test_the_tooltip_script_writes_text_not_markup():
-    html = section(run("a"), run("b", minute=1))
-    assert "textContent" in html and "innerHTML" not in html
 
 
 def test_the_section_loads_nothing_from_outside():

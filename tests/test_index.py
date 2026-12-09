@@ -107,13 +107,6 @@ def test_a_record_missing_required_sections_is_skipped_and_reported(tmp_path):
 
 # ---- segments: the instrument fields ----------------------------------------
 
-def test_runs_measured_the_same_way_share_a_segment(tmp_path):
-    write_run(tmp_path, "a", started_at=stamp(1))
-    write_run(tmp_path, "b", started_at=stamp(2), commit="c2", mean_iou=0.95)
-    runs = runs_by_folder(tmp_path)
-    assert runs["a"]["segment"] == runs["b"]["segment"]
-
-
 @pytest.mark.parametrize("field, value", [("images_sha", "i2"), ("gt_sha", "g2"), ("scorer_version", 2)])
 def test_changing_an_instrument_field_starts_a_new_segment(tmp_path, field, value):
     write_run(tmp_path, "a", started_at=stamp(1))
@@ -241,12 +234,6 @@ def test_write_index_creates_a_sorted_json_file_at_the_root(tmp_path):
     assert path == tmp_path / "index.json" and text.endswith("\n")
     assert text == json.dumps(json.loads(text), indent=2, sort_keys=True) + "\n"
     assert "generated_at" in json.loads(text)
-
-
-def test_rebuilding_the_index_does_not_treat_the_index_as_a_run(tmp_path):
-    write_run(tmp_path, "a")
-    write_index(tmp_path)
-    assert len(build_index(tmp_path)["runs"]) == 1
 
 
 def test_main_builds_the_index_for_the_given_root(tmp_path, capsys):

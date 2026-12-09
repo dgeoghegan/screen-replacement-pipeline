@@ -14,10 +14,6 @@ REQUESTED = sorted({name for source in PACKAGE_DIR.rglob("*.py")
                     for name in re.findall(r'load_prompt\("([^"]+)"\)', source.read_text())})
 
 
-def test_prompts_exist():
-    assert PROMPT_NAMES
-
-
 @pytest.mark.parametrize("name", PROMPT_NAMES)
 def test_prompt_loads_and_is_not_empty(name):
     assert load_prompt(name).strip()

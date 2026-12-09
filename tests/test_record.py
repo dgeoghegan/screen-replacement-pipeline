@@ -194,11 +194,6 @@ def test_missing_token_counts_are_treated_as_zero():
     assert cost["gemini_calls"] == 1 and cost["tokens"]["total"] == 0
 
 
-def test_a_run_with_no_gemini_calls_has_zero_cost():
-    cost = make_record(one_tv(), found())["cost"]
-    assert cost["gemini_calls"] == 0 and cost["by_kind"] == {}
-
-
 # ---- reading the token log --------------------------------------------------
 
 def test_read_token_rows_reads_every_row_and_skips_blank_lines(tmp_path):

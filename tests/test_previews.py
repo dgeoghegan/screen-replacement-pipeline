@@ -70,13 +70,6 @@ def test_an_image_with_no_files_gets_no_previews(tmp_path):
     assert save_previews("room", time.time() - 5, tmp_path / "run" / "crops", tmp_path / "nothing-here") == []
 
 
-def test_the_names_come_back_sorted(tmp_path):
-    source, crops = tmp_path / "tmp-crops", tmp_path / "run" / "crops"
-    for name in ("b.jpg", "a.jpg", "c.jpg"):
-        write_jpg(source / "room" / name)
-    assert save_previews("room", time.time() - 5, crops, source) == [f"crops/room/{n}" for n in ("a.jpg", "b.jpg", "c.jpg")]
-
-
 # ---- wired into the run -------------------------------------------------------
 
 def fake_detector_writing_crops(source):

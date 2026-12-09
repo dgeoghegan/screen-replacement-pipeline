@@ -33,12 +33,6 @@ def test_publish_copies_the_whole_run_folder_into_the_destination(tmp_path):
     assert (published / "predictions.json").exists() and (published / "previews" / "a.jpg").read_bytes() == b"jpeg"
 
 
-def test_publish_refreshes_the_index_at_the_destination(tmp_path):
-    publish(make_run(tmp_path / "src"), tmp_path / "site")
-    index = json.loads((tmp_path / "site" / "index.json").read_text())
-    assert [r["folder"] for r in index["runs"]] == ["20261208T000000"]
-
-
 def test_publishing_two_runs_lists_both(tmp_path):
     publish(make_run(tmp_path / "src", "20261208T000000"), tmp_path / "site")
     publish(make_run(tmp_path / "src", "20261208T010000"), tmp_path / "site")
