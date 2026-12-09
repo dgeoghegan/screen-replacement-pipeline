@@ -145,6 +145,9 @@ def test_reflections_are_excluded_from_the_headline_and_reported_separately():
     assert r["tvs"] == 1
     assert r["categories"]["reflection"]["tvs"] == 1
     assert r["categories"]["reflection"]["success"]["0.5"] == 0
+    assert r["missed"] == 0  # the unfound reflection is not a miss
+    entry = r["per_image"]["a.jpg"]
+    assert entry["ious"] == [pytest.approx(1.0)] and entry["reflection_ious"] == [0.0]
 
 
 def test_prediction_matching_a_reflection_is_not_a_false_positive():
@@ -216,32 +219,18 @@ def test_ground_truth_hash_ignores_changes_that_are_not_changes_to_the_labels(or
 
 # ---- misses and per-image results (the record is built from these) ---------
 
-def test_unmatched_reflections_are_not_counted_as_missed():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV, reflection=True))}
-    assert run(gt, {"a.jpg": prediction_for_image(W, H)})["missed"] == 0
-
-
-def test_per_image_lists_the_iou_of_each_tv_in_label_order():
+def test_per_image_lists_the_iou_of_each_tv_in_label_order_and_only_for_scored_images():
     other = rectangle(350, 250, 550, 350)
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(other))}
-    entry = run(gt, {"a.jpg": prediction_for_image(W, H, TV)})["per_image"]["a.jpg"]
-    assert entry["ious"] == [pytest.approx(1.0), 0.0]
-    assert (entry["missed"], entry["false_positives"]) == (1, 0)
-
-
-def test_per_image_keeps_reflection_ious_apart_from_the_headline_ones():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(rectangle(350, 250, 550, 350), reflection=True))}
-    entry = run(gt, {"a.jpg": prediction_for_image(W, H, TV)})["per_image"]["a.jpg"]
-    assert entry["ious"] == [pytest.approx(1.0)]
-    assert entry["reflection_ious"] == [0.0]
-
-
-def test_per_image_has_an_entry_for_a_no_tv_image_and_omits_errors_and_skipped_images():
-    gt = {"none.jpg": ground_truth_for_image(W, H),
+    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(other)),
+          "none.jpg": ground_truth_for_image(W, H),
           "err.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV)),
           "skip.jpg": ground_truth_for_skipped_image(W, H)}
-    per_image = run(gt, {"none.jpg": prediction_for_image(W, H), "err.jpg": prediction_for_image(W, H, status="error")})["per_image"]
-    assert list(per_image) == ["none.jpg"]
+    predictions = {"a.jpg": prediction_for_image(W, H, TV), "none.jpg": prediction_for_image(W, H),
+                   "err.jpg": prediction_for_image(W, H, status="error")}
+    per_image = run(gt, predictions)["per_image"]
+    assert list(per_image) == ["a.jpg", "none.jpg"]  # errors and skipped images have no entry
+    assert per_image["a.jpg"]["ious"] == [pytest.approx(1.0), 0.0]
+    assert (per_image["a.jpg"]["missed"], per_image["a.jpg"]["false_positives"]) == (1, 0)
     assert per_image["none.jpg"]["ious"] == []
 
 
@@ -252,20 +241,11 @@ def two_labeled():
             "b.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV))}
 
 
-def test_a_run_that_selected_a_subset_is_scored_only_on_that_subset():
-    predictions = predictions_doc({"a.jpg": prediction_for_image(W, H, TV)}, selected=["a.jpg"])
-    r = score(two_labeled(), predictions)
-    assert (r["tvs"], r["errors"]) == (1, [])
-
-
-def test_a_run_with_no_record_of_its_selection_is_scored_against_every_label():
-    r = score(two_labeled(), predictions_doc({"a.jpg": prediction_for_image(W, H, TV)}))
-    assert r["errors"] == ["b.jpg"]
-
-
-def test_a_selected_image_missing_from_the_predictions_is_still_an_error():
-    predictions = predictions_doc({"a.jpg": prediction_for_image(W, H, TV)}, selected=["a.jpg", "b.jpg"])
-    assert score(two_labeled(), predictions)["errors"] == ["b.jpg"]
+def test_a_run_that_selected_a_subset_is_scored_only_on_it_but_a_selected_image_without_a_result_is_an_error():
+    only_a = score(two_labeled(), predictions_doc({"a.jpg": prediction_for_image(W, H, TV)}, selected=["a.jpg"]))
+    assert (only_a["tvs"], only_a["errors"]) == (1, [])
+    both = score(two_labeled(), predictions_doc({"a.jpg": prediction_for_image(W, H, TV)}, selected=["a.jpg", "b.jpg"]))
+    assert both["errors"] == ["b.jpg"]
 
 
 def test_the_ground_truth_hash_covers_only_the_selected_images():

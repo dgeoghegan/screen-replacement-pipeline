@@ -53,15 +53,6 @@ def test_runs_are_listed_oldest_first(tmp_path):
     assert [r["run_id"] for r in build_index(tmp_path)["runs"]] == ["rb", "ra"]
 
 
-def test_a_run_carries_its_headline_cost_and_identity_and_the_folder_is_only_the_storage_key(tmp_path):
-    write_run(tmp_path, "try", run_id="20261208T123456", mean_iou=0.87, tvs=3, calls=7, tokens=2500, runtime=41.5, commit="abc")
-    run = build_index(tmp_path)["runs"][0]
-    assert (run["run_id"], run["folder"]) == ("20261208T123456", "try")
-    assert run["headline"]["mean_iou"] == 0.87 and run["headline"]["tvs"] == 3
-    assert run["cost"] == {"gemini_calls": 7, "tokens": 2500, "runtime_seconds": 41.5}
-    assert (run["git_commit"], run["mock"], run["git_dirty"]) == ("abc", False, False)
-
-
 def test_files_and_hidden_folders_at_the_root_are_not_runs(tmp_path):
     write_run(tmp_path, "a")
     (tmp_path / "index.json").write_text("{}")

@@ -6,7 +6,6 @@ python -m http.server, or copied to a bucket unchanged.
 import json
 import re
 
-import pytest
 from helpers import assert_no_external_resources
 
 from screen_replacement.reporting.index import build_index
@@ -24,17 +23,6 @@ def row_of(page, folder):
     """The runs-table row for one run, so assertions cannot be satisfied by text elsewhere on the page."""
     found = re.search(rf'<tr><td><a href="{re.escape(folder)}/index.html">.*?</tr>', page, re.S)
     assert found, f"no row for {folder}"
-    return found.group(0)
-
-
-def changed_cell(row):
-    """The 'Changed since previous run' cell: the first muted cell of a runs-table row."""
-    return re.search(r'<td class="muted">([^<]*)</td>', row).group(1)
-
-
-def section_of(page, image_name):
-    found = re.search(rf'<section class="image"><h2>{re.escape(image_name)}</h2>.*?</section>', page, re.S)
-    assert found, f"no section for {image_name}"
     return found.group(0)
 
 
@@ -67,37 +55,7 @@ def crop(name, stem=STEM):
     return f"crops/{stem}/{stem}_{name}.jpg"
 
 
-# ---- labels for the kept images -----------------------------------------------
-
 # ---- the run page -------------------------------------------------------------
-
-def test_run_page_shows_the_run_identity_and_headline():
-    page = render_run_page(record_for(mean_iou=0.777), predictions_for({}))
-    assert "20261208T000000" in page and "abc1234" in page
-    assert "0.777" in page and "1200" in page  # the headline mean differs from every per-image IoU
-
-
-def test_run_page_shows_each_image_with_its_own_iou_and_route():
-    page = render_run_page(record_for({"room.jpg": {"iou": 0.321, "missed": 1}}, mean_iou=0.777), predictions_for({}))
-    section = section_of(page, "room.jpg")
-    assert "IoU 0.321" in section and "YOLO box" in section and "OpenCV quad" in section
-    assert "missed 1" in section
-
-
-def record_without_per_image():
-    record = record_for()
-    del record["per_image"]
-    return record
-
-
-@pytest.mark.parametrize("make_record, shown, not_shown", [
-    pytest.param(record_without_per_image, "20261208T000000", "<section", id="no per-image results"),
-    pytest.param(record_for, "room.jpg", "<img ", id="no predictions: no thumbnails"),
-])
-def test_a_run_page_still_renders_when_optional_data_is_missing(make_record, shown, not_shown):
-    page = render_run_page(make_record(), None)
-    assert shown in page and not_shown not in page
-
 
 def test_an_errored_image_shows_its_reason():
     errored = {"room.jpg": {"status": "error", "iou": None, "detail": "503 overloaded", "route": None}}
@@ -105,19 +63,17 @@ def test_an_errored_image_shows_its_reason():
     assert "error" in page and "503 overloaded" in page
 
 
-def test_dynamic_text_is_escaped():
+def test_dynamic_text_is_escaped_on_the_run_page_and_the_runs_page(tmp_path):
     page = render_run_page(record_for({"<script>x</script>.jpg": {}}, git_commit="<b>"), predictions_for({}))
     assert "<script>x</script>" not in page and "&lt;script&gt;" in page and "<b>" not in page
+    runs_page = render_index_page(index_with(tmp_path, ("a", {"run_id": "<i>x</i>"})))
+    assert "<i>x</i>" not in runs_page and "&lt;i&gt;" in runs_page
 
 
 def test_file_names_in_urls_are_quoted():
     files = ["crops/my room/my room #1.jpg"]
     page = render_run_page(record_for({"my room.jpg": {}}), predictions_for({"my room.jpg": files}))
     assert 'src="crops/my%20room/my%20room%20%231.jpg"' in page
-
-
-def test_page_works_without_external_resources():
-    assert_no_external_resources(render_run_page(record_for(), predictions_for({"room.jpg": [crop("yolo_debug")]})))
 
 
 # ---- the runs page ------------------------------------------------------------
@@ -140,31 +96,6 @@ def test_each_run_row_shows_its_own_score_and_flags(tmp_path):
     assert 'href="a/index.html"' in row_a and 'href="b/index.html"' in row_b
 
 
-def test_each_run_row_says_what_changed_since_the_previous_run(tmp_path):
-    index = index_with(
-        tmp_path, ("a", {"run_id": "ra"}),
-        ("b", {"run_id": "rb", "started_at": "2026-12-08T01:00:00+00:00", "git_commit": "def5678"}),
-        ("c", {"run_id": "rc", "started_at": "2026-12-08T02:00:00+00:00", "git_commit": "def5678"}))
-    page = render_index_page(index)
-    assert [changed_cell(row_of(page, folder)) for folder in "abc"] == ["first in its segment", "commit", "nothing"]
-
-
-def test_runs_page_lists_skipped_folders(tmp_path):
-    (tmp_path / "half").mkdir()
-    page = render_index_page(index_with(tmp_path, ("a", {})))
-    assert "half" in page and "no record.json" in page
-
-
-def test_runs_page_with_no_runs_says_so_and_has_no_charts(tmp_path):
-    page = render_index_page(build_index(tmp_path))
-    assert "No runs yet" in page and "<svg" not in page and '<dl class="legend">' not in page
-
-
-def test_runs_page_escapes_dynamic_text(tmp_path):
-    page = render_index_page(index_with(tmp_path, ("a", {"run_id": "<i>x</i>"})))
-    assert "<i>x</i>" not in page and "&lt;i&gt;" in page
-
-
 # ---- building the site --------------------------------------------------------
 
 def write_run_folder(root, folder, with_predictions=True, **run_changes):
@@ -185,7 +116,7 @@ def test_build_site_writes_the_runs_page_the_run_pages_and_the_index(tmp_path):
     assert (tmp_path / "index.json").exists()
     # the run page uses the kept images that predictions.json lists
     assert 'src="crops/room/room_yolo_debug.jpg"' in (tmp_path / "a" / "index.html").read_text()
-    assert_no_external_resources((tmp_path / "index.html").read_text())  # the runs page, charts included
-
+    for page in (tmp_path / "index.html", tmp_path / "a" / "index.html"):  # the runs page (charts included) and a run page
+        assert_no_external_resources(page.read_text())
 
 

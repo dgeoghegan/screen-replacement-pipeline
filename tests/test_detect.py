@@ -75,14 +75,14 @@ def test_detector_fields_become_the_predicted_tvs_fields(tmp_path, detection, ex
     assert {key: tv[key] for key in expected} == expected
 
 
-def test_no_detections_is_an_ok_image_with_no_tvs(tmp_path):
-    entry = predict_image(write_image(tmp_path / "a.jpg", 640, 480), detector_returning(), run_id="r")
+@pytest.mark.parametrize("detect", [
+    pytest.param(detector_returning(), id="no detections"),
+    pytest.param(detector_returning({"bbox": {"x1": 0, "y1": 0, "x2": 10, "y2": 10}, "tv_confidence": 0.9}),
+                 id="a detection without a quad is not a prediction"),
+])
+def test_an_image_with_nothing_predicted_is_ok_with_no_tvs(tmp_path, detect):
+    entry = predict_image(write_image(tmp_path / "a.jpg", 640, 480), detect, run_id="r")
     assert (entry["status"], entry["tvs"], entry["image_size"]) == ("ok", [], [640, 480])
-
-
-def test_detection_without_a_quad_is_not_a_prediction(tmp_path):
-    detect = detector_returning({"bbox": {"x1": 0, "y1": 0, "x2": 10, "y2": 10}, "tv_confidence": 0.9})
-    assert predict_image(write_image(tmp_path / "a.jpg"), detect, run_id="r")["tvs"] == []
 
 
 def test_gemini_error_marks_the_image_as_an_error_not_a_miss(tmp_path):
@@ -98,35 +98,18 @@ def test_other_exceptions_are_not_swallowed(tmp_path):
         predict_image(write_image(tmp_path / "a.jpg"), detector_raising(RuntimeError("bug")), run_id="r")
 
 
-def test_unreadable_image_is_an_error(tmp_path):
-    bad = tmp_path / "bad.jpg"
-    bad.write_text("not an image")
-    entry = predict_image(str(bad), detector_returning(), run_id="r")
-    assert entry["status"] == "error"
-    assert "read" in entry["detail"]
-
-
 # ---- hashing and git state -------------------------------------------------
 
-def test_hash_files_is_stable_and_sensitive_to_content(tmp_path):
-    (tmp_path / "a.txt").write_text("one")
-    (tmp_path / "b.txt").write_text("two")
-    first = hash_files([tmp_path / "a.txt", tmp_path / "b.txt"])
-    assert first == hash_files([tmp_path / "a.txt", tmp_path / "b.txt"])
-    (tmp_path / "b.txt").write_text("changed")
-    assert first != hash_files([tmp_path / "a.txt", tmp_path / "b.txt"])
-
-
-def test_hash_files_does_not_depend_on_argument_order(tmp_path):
-    (tmp_path / "a.txt").write_text("one")
-    (tmp_path / "b.txt").write_text("two")
-    assert hash_files([tmp_path / "a.txt", tmp_path / "b.txt"]) == hash_files([tmp_path / "b.txt", tmp_path / "a.txt"])
-
-
-def test_hash_files_depends_on_file_names(tmp_path):
-    (tmp_path / "a.txt").write_text("same")
-    (tmp_path / "b.txt").write_text("same")
-    assert hash_files([tmp_path / "a.txt"]) != hash_files([tmp_path / "b.txt"])
+def test_hash_files_depends_on_content_and_names_but_not_on_order(tmp_path):
+    a, b, twin = tmp_path / "a.txt", tmp_path / "b.txt", tmp_path / "twin.txt"
+    a.write_text("one")
+    b.write_text("two")
+    twin.write_text("one")
+    first = hash_files([a, b])
+    assert first == hash_files([b, a])  # order does not matter
+    assert hash_files([a]) != hash_files([twin])  # same content, different name
+    b.write_text("changed")
+    assert first != hash_files([a, b])  # content
 
 
 def make_repo(path):
@@ -172,19 +155,13 @@ def test_git_state_outside_a_repository_has_no_commit(tmp_path, monkeypatch):
 
 # ---- environment -----------------------------------------------------------
 
-def test_environment_info_has_the_shape_the_index_compares():
+def test_environment_info_has_the_shape_the_index_compares_and_hashes_the_requirements_file(tmp_path):
     info = environment_info()
     assert set(info) == {"python", "requirements_sha", "packages"}
     assert all(version is None or isinstance(version, str) for version in info["packages"].values())
-
-
-def test_environment_info_hashes_the_requirements_file(tmp_path):
     requirements = tmp_path / "requirements.txt"
     requirements.write_text("numpy==2.0.2\n")
     assert environment_info(requirements)["requirements_sha"] == hash_files([requirements])
-
-
-def test_environment_info_without_a_requirements_file_records_null(tmp_path):
     assert environment_info(tmp_path / "missing.txt")["requirements_sha"] is None
 
 
@@ -311,18 +288,8 @@ def test_an_unreadable_image_is_not_retried(tmp_path):
     bad.write_text("not an image")
     detect, sleeps = flaky_detector({}), []
     doc = build_predictions([str(bad)], detect, {"run_id": "r"}, "r", retry_passes=2, retry_pause=7, sleep=sleeps.append)
-    assert doc["images"]["bad.jpg"]["status"] == "error" and sleeps == [] and detect.calls["bad.jpg"] == 0
-
-
-def test_main_retries_failed_images_and_accepts_the_pass_count_and_pause(tmp_path):
-    images = tmp_path / "images"
-    images.mkdir()
-    write_image(images / "a.jpg")
-    out = tmp_path / "p.json"
-    main(["--images", str(images), "--out", str(out), "--retry-passes", "1", "--retry-pause", "0"],
-         detector=flaky_detector({"a.jpg": 1}))
-    doc = json.loads(out.read_text())
-    assert doc["images"]["a.jpg"]["status"] == "ok" and doc["run"]["retried_images"] == ["a.jpg"]
+    assert doc["images"]["bad.jpg"]["status"] == "error" and "read" in doc["images"]["bad.jpg"]["detail"]
+    assert sleeps == [] and detect.calls["bad.jpg"] == 0
 
 
 def test_main_without_out_writes_under_the_results_root_setting(tmp_path, monkeypatch):

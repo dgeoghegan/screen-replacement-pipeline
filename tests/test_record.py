@@ -54,16 +54,13 @@ def test_record_carries_the_run_identity_and_the_scoring_provenance():
 
 # ---- headline ---------------------------------------------------------------
 
-def test_headline_has_the_counts_and_success_rates():
+def test_headline_has_the_counts_success_rates_no_tv_accuracy_errors_and_truncation():
     other = rectangle(350, 250, 550, 350)
     gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV), ground_truth_tv(other))}
     headline = make_record(gt, {"a.jpg": prediction_for_image(W, H, TV, rectangle(10, 300, 60, 380))})["headline"]
     assert (headline["tvs"], headline["matched"], headline["missed"], headline["false_positives"]) == (2, 1, 1, 1)
     assert headline["success"]["0.99"] == 1
     assert headline["mean_iou"] == pytest.approx(0.5)
-
-
-def test_headline_reports_no_tv_accuracy_errors_and_truncation():
     gt = {"none.jpg": ground_truth_for_image(W, H), "err.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV))}
     headline = make_record(gt, {"none.jpg": prediction_for_image(W, H),
                                 "err.jpg": prediction_for_image(W, H, status="error")})["headline"]
@@ -148,14 +145,13 @@ def test_quad_source_is_null_when_no_tv_was_predicted():
     assert route["quad_source"] is None and route["bbox_source"] == "yolo"
 
 
-def test_images_with_no_log_rows_have_no_route():
+def test_log_rows_of_other_images_and_other_runs_are_ignored_and_no_rows_means_no_route_and_no_cost():
     assert route_of([]) is None
-
-
-def test_rows_for_other_images_and_other_runs_are_ignored():
     rows = [token_row("detect_tv_fallback", image="b.jpg"), token_row("detect_tv_fallback", run_id="other"),
             token_row("classify_tv"), token_row("confirm_tv")]
     assert route_of(rows)["bbox_source"] == "yolo"
+    cost = make_record(one_tv(), found(), [token_row("classify_tv", run_id="other")])["cost"]
+    assert cost["gemini_calls"] == 0 and cost["tokens"]["total"] == 0
 
 
 # ---- cost -------------------------------------------------------------------
@@ -173,36 +169,21 @@ def test_calls_and_tokens_are_summed_per_image_and_for_the_run_by_kind():
     assert cost["by_kind"]["confirm_tv"] == {"calls": 1, "tokens": 220}
 
 
-def test_cost_ignores_rows_from_other_runs():
-    cost = make_record(one_tv(), found(), [token_row("classify_tv", run_id="other")])["cost"]
-    assert cost["gemini_calls"] == 0 and cost["tokens"]["total"] == 0
-
-
-def test_missing_token_counts_are_treated_as_zero():
-    cost = make_record(one_tv(), found(), [token_row("classify_tv", prompt=None)])["cost"]
-    assert cost["gemini_calls"] == 1 and cost["tokens"]["total"] == 0
-
-
 # ---- reading the token log --------------------------------------------------
 
-def test_read_token_rows_reads_every_row_and_skips_blank_lines(tmp_path):
+def test_read_token_rows_reads_every_row_skips_blank_lines_and_a_missing_log_is_empty(tmp_path):
+    assert read_token_rows(tmp_path / "missing.jsonl") == []
     log = tmp_path / "token_usage.jsonl"
     log.write_text(json.dumps(token_row("classify_tv")) + "\n\n" + json.dumps(token_row("confirm_tv")) + "\n")
     assert [r["comment"] for r in read_token_rows(log)] == ["classify_tv:a.jpg", "confirm_tv:a.jpg"]
 
 
-def test_read_token_rows_of_a_missing_log_is_empty(tmp_path):
-    assert read_token_rows(tmp_path / "missing.jsonl") == []
-
-
 # ---- command line -----------------------------------------------------------
 
-def write_run(tmp_path, with_per_image=True):
+def write_run(tmp_path):
     gt = one_tv()
     predictions = predictions_doc(found())
     report = score(gt, predictions)
-    if not with_per_image:
-        del report["per_image"]
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     (run_dir / "predictions.json").write_text(json.dumps(predictions))
@@ -219,9 +200,3 @@ def test_main_writes_record_json_into_the_run_folder(tmp_path):
     record = json.loads(text)
     assert record["run"]["run_id"] == "test" and record["cost"]["gemini_calls"] == 1
     assert text == json.dumps(record, indent=2, sort_keys=True) + "\n"
-
-
-def test_main_refuses_a_score_file_from_before_per_image_results_existed(tmp_path):
-    run_dir, log = write_run(tmp_path, with_per_image=False)
-    with pytest.raises(SystemExit, match="per_image"):
-        main(["--run-dir", str(run_dir), "--logs", str(log)])

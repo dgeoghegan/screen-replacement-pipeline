@@ -48,21 +48,6 @@ def fresh_client(monkeypatch):
     monkeypatch.setattr(gemini, "_client", None)
 
 
-class FakeModels:
-    def __init__(self, response=None, error=None):
-        self.response, self.error = response, error
-
-    def generate_content(self, **kwargs):
-        if self.error:
-            raise self.error
-        return self.response
-
-
-class FakeClient:
-    def __init__(self, **kwargs):
-        self.models = FakeModels(**kwargs)
-
-
 class FakeResponse:
     def __init__(self, text, usage="usage"):
         self.text, self.usage_metadata = text, usage
@@ -148,24 +133,17 @@ def test_it_gives_up_after_the_last_retry_and_raises_a_gemini_api_error(monkeypa
     assert client.models.calls == 4 and sleeps == [1, 2, 4]
 
 
-@pytest.mark.parametrize("failure", [
-    pytest.param(FakeAPIError(400), id="a non-transient HTTP status"),
-    pytest.param(RuntimeError("network down"), id="an error without a status code"),
+@pytest.mark.parametrize("failure, error", [
+    pytest.param(FakeAPIError(400), "GeminiAPIError", id="a non-transient HTTP status"),
+    pytest.param(RuntimeError("network down"), "GeminiAPIError", id="an error without a status code"),
+    pytest.param(FakeResponse(""), "GeminiParseError", id="an empty response"),
 ])
-def test_errors_that_are_not_transient_are_not_retried(monkeypatch, fake_library, sleeps, failure):
+def test_failures_that_are_not_transient_are_not_retried(monkeypatch, fake_library, sleeps, failure, error):
     client = ScriptedClient(failure, OK)
     monkeypatch.setattr(gemini, "_client", client)
-    with pytest.raises(gemini.GeminiAPIError):
+    with pytest.raises(getattr(gemini, error)):
         gemini.ask_gemini_vision("p", b"x")
     assert client.models.calls == 1 and sleeps == []
-
-
-def test_an_empty_response_is_not_retried(monkeypatch, fake_library, sleeps):
-    client = ScriptedClient(FakeResponse(""), OK)
-    monkeypatch.setattr(gemini, "_client", client)
-    with pytest.raises(gemini.GeminiParseError):
-        gemini.ask_gemini_vision("p", b"x")
-    assert client.models.calls == 1
 
 
 @pytest.mark.filterwarnings("ignore::pydantic.warnings.PydanticDeprecatedSince212")

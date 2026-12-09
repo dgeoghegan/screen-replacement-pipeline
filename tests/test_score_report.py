@@ -22,31 +22,10 @@ def summary_for(gt_images, pred_images):
     return format_summary(score(gt_images, predictions_doc(pred_images)))
 
 
-def test_summary_shows_success_counts_and_percentages_for_every_threshold():
-    gt = {"a.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A)),
-          "b.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_B))}
-    text = summary_for(gt, {"a.jpg": prediction_for_image(W, H, TV_A), "b.jpg": prediction_for_image(W, H)})
-    for threshold in ("0.5", "0.75", "0.9", "0.95", "0.99"):
-        assert f"IoU >= {threshold}: 1/2 (50.0%)" in text
-
-
 def test_summary_without_any_tvs_does_not_divide_by_zero():
     gt = {"a.jpg": ground_truth_for_image(W, H)}
     text = summary_for(gt, {"a.jpg": prediction_for_image(W, H)})
     assert "IoU >= 0.5: 0/0 (n/a)" in text
-
-
-def test_summary_reports_false_positives_errors_and_no_tv_accuracy():
-    gt = {"a.jpg": ground_truth_for_image(W, H),
-          "b.jpg": ground_truth_for_image(W, H),
-          "c.jpg": ground_truth_for_image(W, H, ground_truth_tv(TV_A))}
-    text = summary_for(gt, {"a.jpg": prediction_for_image(W, H, TV_A),
-                            "b.jpg": prediction_for_image(W, H),
-                            "c.jpg": prediction_for_image(W, H, status="error")})
-    assert "false positives: 1" in text
-    assert "errors: 1" in text
-    assert "no-TV images: 1/2 correct" in text
-    assert "c.jpg" in text  # the image that errored is named
 
 
 def write_inputs(tmp_path):

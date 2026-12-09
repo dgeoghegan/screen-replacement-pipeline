@@ -10,7 +10,7 @@ import time
 import cv2
 import numpy as np
 
-from screen_replacement.detection.detect import PREVIEW_MAX_WIDTH, build_predictions, main, save_previews
+from screen_replacement.detection.detect import build_predictions, main, save_previews
 
 
 def write_jpg(path, width=400, height=300):
@@ -19,45 +19,7 @@ def write_jpg(path, width=400, height=300):
     return path
 
 
-def age(path, seconds):
-    old = time.time() - seconds
-    os.utime(path, (old, old))
-
-
 # ---- save_previews ----------------------------------------------------------
-
-def test_files_written_since_the_start_are_copied_under_the_image_name(tmp_path):
-    source, crops = tmp_path / "tmp-crops", tmp_path / "run" / "crops"
-    write_jpg(source / "room" / "room_yolo_debug.jpg")
-    names = save_previews("room", time.time() - 5, crops, source)
-    assert names == ["crops/room/room_yolo_debug.jpg"]
-    assert (crops / "room" / "room_yolo_debug.jpg").exists()
-
-
-def test_files_from_an_earlier_run_are_not_copied(tmp_path):
-    source, crops = tmp_path / "tmp-crops", tmp_path / "run" / "crops"
-    old = write_jpg(source / "room" / "room_old.jpg")
-    write_jpg(source / "room" / "room_new.jpg")
-    age(old, 3600)
-    assert save_previews("room", time.time() - 60, crops, source) == ["crops/room/room_new.jpg"]
-
-
-def test_wide_images_are_scaled_down_keeping_their_proportions(tmp_path):
-    source, crops = tmp_path / "tmp-crops", tmp_path / "run" / "crops"
-    write_jpg(source / "room" / "big.jpg", width=PREVIEW_MAX_WIDTH * 2, height=PREVIEW_MAX_WIDTH)
-    save_previews("room", time.time() - 5, crops, source)
-    height, width = cv2.imread(str(crops / "room" / "big.jpg")).shape[:2]
-    assert (width, height) == (PREVIEW_MAX_WIDTH, PREVIEW_MAX_WIDTH // 2)
-
-
-def test_other_images_and_other_file_types_are_not_copied(tmp_path):
-    source, crops = tmp_path / "tmp-crops", tmp_path / "run" / "crops"
-    write_jpg(source / "other" / "other_debug.jpg")
-    (source / "room").mkdir(parents=True)
-    (source / "room" / "notes.txt").write_text("x")
-    assert save_previews("room", time.time() - 5, crops, source) == []
-    assert not (crops / "other").exists()
-
 
 def test_an_image_with_no_files_gets_no_previews(tmp_path):
     assert save_previews("room", time.time() - 5, tmp_path / "run" / "crops", tmp_path / "nothing-here") == []

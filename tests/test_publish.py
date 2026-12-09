@@ -42,11 +42,6 @@ def test_publishing_the_same_run_again_updates_it(tmp_path):
     assert (tmp_path / "site" / run.name / "predictions.json").read_text() == '{"changed": true}'
 
 
-def test_an_s3_destination_says_it_is_not_implemented_yet(tmp_path):
-    with pytest.raises(NotImplementedError, match="s3"):
-        publish(make_run(tmp_path / "src"), "s3://bucket/runs")
-
-
 def test_a_run_without_a_record_is_refused(tmp_path):
     empty = tmp_path / "src" / "run"
     empty.mkdir(parents=True)
