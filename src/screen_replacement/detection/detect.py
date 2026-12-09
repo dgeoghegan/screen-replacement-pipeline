@@ -5,7 +5,6 @@ Usage: python -m screen_replacement.detection.detect --images dataset/images [--
 import argparse
 import hashlib
 import importlib.metadata
-import json
 import platform
 import shutil
 import subprocess
@@ -18,6 +17,7 @@ import cv2
 import screen_replacement.prompts as prompts_package
 from screen_replacement.geometry import order_quad
 from screen_replacement.ingestion import discover_images
+from screen_replacement.jsonio import write_json
 from screen_replacement.llm.gemini import GeminiError
 from screen_replacement.replacement.processor import CROP_DIR
 from screen_replacement.settings import results_root
@@ -218,8 +218,7 @@ def main(argv=None, detector=None, crops_root=CROP_DIR):
     finished = datetime.now(UTC)
     run["finished_at"] = finished.isoformat()
     run["runtime_seconds"] = round((finished - started).total_seconds(), 2)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    write_json(out, doc)
     print(f"wrote {out}")
 
 

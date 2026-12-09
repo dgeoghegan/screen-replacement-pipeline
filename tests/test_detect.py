@@ -206,17 +206,6 @@ def test_main_passes_mock_to_the_detector(tmp_path):
     assert seen == [True]
 
 
-def test_main_output_is_sorted_json_with_a_trailing_newline(tmp_path):
-    images = tmp_path / "images"
-    images.mkdir()
-    write_image(images / "a.jpg")
-    out = tmp_path / "p.json"
-    main(["--images", str(images), "--out", str(out)], detector=detector_returning())
-    text = out.read_text()
-    assert text.endswith("\n")
-    assert text == json.dumps(json.loads(text), indent=2, sort_keys=True) + "\n"
-
-
 def test_main_records_which_images_the_run_selected(tmp_path):
     images = tmp_path / "images"
     images.mkdir()

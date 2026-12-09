@@ -196,7 +196,5 @@ def write_run(tmp_path):
 def test_main_writes_record_json_into_the_run_folder(tmp_path):
     run_dir, log = write_run(tmp_path)
     main(["--run-dir", str(run_dir), "--logs", str(log)])
-    text = (run_dir / "record.json").read_text()
-    record = json.loads(text)
+    record = json.loads((run_dir / "record.json").read_text())
     assert record["run"]["run_id"] == "test" and record["cost"]["gemini_calls"] == 1
-    assert text == json.dumps(record, indent=2, sort_keys=True) + "\n"

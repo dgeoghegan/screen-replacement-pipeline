@@ -11,6 +11,8 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+from screen_replacement.jsonio import write_json
+
 SCHEMA_VERSION = 1
 
 
@@ -132,7 +134,7 @@ def main(argv=None):
         raise SystemExit("score.json has no per_image results; score the run again with the current scorer (make score)")
     record = build_record(predictions, report, read_token_rows(args.logs))
     out = args.out or args.run_dir / "record.json"
-    out.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    write_json(out, record)
     print(f"wrote {out}")
 
 

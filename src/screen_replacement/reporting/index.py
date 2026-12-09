@@ -15,6 +15,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
+from screen_replacement.jsonio import write_json
 from screen_replacement.settings import results_root
 
 SCHEMA_VERSION = 1
@@ -143,9 +144,7 @@ def build_index(root):
 
 
 def write_index(root, index=None):
-    path = Path(root) / INDEX_NAME
-    path.write_text(json.dumps(index or build_index(root), indent=2, sort_keys=True) + "\n")
-    return path
+    return write_json(Path(root) / INDEX_NAME, index or build_index(root))
 
 
 def main(argv=None):

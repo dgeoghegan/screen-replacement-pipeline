@@ -14,6 +14,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from screen_replacement.geometry import truncated_sides, visible_iou
+from screen_replacement.jsonio import write_json
 
 # Bump when what the numbers mean changes: thresholds, matching, or the geometry in geometry.py.
 # Runs with different versions are not comparable.
@@ -184,8 +185,7 @@ def main(argv=None):
         ground_truth = {name: entry for name, entry in ground_truth.items() if args.only in name}
     report = score(ground_truth, json.loads(args.predictions.read_text()))
     out = args.out or args.predictions.parent / "score.json"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+    write_json(out, report)
     print(format_summary(report))
     print(f"wrote {out}")
 
